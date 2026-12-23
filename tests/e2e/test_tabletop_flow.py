@@ -1,6 +1,9 @@
 """A native table is playable, saved, connected and safe for the display."""
 import json
+from io import BytesIO
+
 import pytest
+from PIL import Image
 from playwright.sync_api import expect
 from world import scene_projects as scenes, tabletop as table
 from test_scene_fog import house, room_points
@@ -125,6 +128,18 @@ def test_tabletop_launch_tokens_turns_dice_and_recovery(atlas_page, tmp_path):
     # All fog: the players' window says so rather than showing black (CS-3).
     expect(players.locator('#tabletop-player-empty')).to_have_text('Nothing revealed yet')
     expect(players.locator('#tabletop-player-empty')).to_be_visible()
+    # The fog lies on part pixels at most sizes, and the map's edge showed
+    # through them as two pale lines down the players' screen.
+    size = players.viewport_size
+    for width in (size['width'], size['width'] - 1, size['width'] - 3):
+        players.set_viewport_size({'width': width, 'height': size['height']})
+        players.wait_for_function("width => innerWidth === width", arg=width)
+        players.wait_for_timeout(150)
+        box = players.locator('#tabletop-sheet').bounding_box()
+        strip = Image.open(BytesIO(players.screenshot(clip={
+            'x': 0, 'y': box['y'] + box['height'] * .1, 'width': width, 'height': 20}))).convert('RGB')
+        assert all(high - low <= 4 for low, high in strip.getextrema()), (width, box, strip.getextrema())
+    players.set_viewport_size(size)
     monitor = gm.locator('#tabletop-monitor')
     expect(monitor).to_have_attribute('data-state', 'blank')
     # A disconnected GM must not mistake an old thumbnail for the live view.

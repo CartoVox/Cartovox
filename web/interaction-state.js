@@ -586,7 +586,18 @@
     }
     let shownFor = null;
     let pointerAt = null;
-    const hide = () => { tooltip.classList.add('hidden'); shownFor = null; };
+    let watching = null;
+    const hide = () => {
+      tooltip.classList.add('hidden');
+      shownFor = null;
+      if (watching) { clearInterval(watching); watching = null; }
+    };
+    /* The control can go while the pointer rests where it was: its page
+       gives way to a studio's frame, or its card is drawn again. No
+       pointerout follows, and the reason stayed over the next page. */
+    const leaveWithControl = () => {
+      if (!shownFor?.isConnected || shownFor.getClientRects?.().length === 0) hide();
+    };
     const reveal = node => {
       const control = node?.closest?.('[data-disabled-reason]');
       if (!control) return;
@@ -595,9 +606,13 @@
       // The reason is said when shown: a catalog message in the reader's
       // language, any other reason as written.
       tooltip.textContent = t(control.dataset.disabledReason);
-      tooltip.style.left = `${Math.max(8, Math.min(box.left, innerWidth - 330))}px`;
-      tooltip.style.top = `${Math.min(innerHeight - 60, box.bottom + 8)}px`;
       tooltip.classList.remove('hidden');
+      tooltip.style.left = `${Math.max(8, Math.min(box.left, innerWidth - 330))}px`;
+      // Under the control, or over it where the window ends: never on it.
+      const height = tooltip.offsetHeight;
+      const under = box.bottom + 8;
+      tooltip.style.top = `${under + height > innerHeight - 8 ? Math.max(8, box.top - height - 8) : under}px`;
+      watching ||= setInterval(leaveWithControl, 200);
     };
     activeDisabledTooltip = {
       hide,

@@ -51,7 +51,7 @@ from .plate_memory import deferred_plate, out_of_memory_note
 from .allocator import trim as allocator_trim, allocation_scope, release_freed_blocks
 from .lore import LoreForge
 from .codex import build_codex_vault
-from .export import export_vector_bundle
+from .export import export_geojson, export_vector_bundle
 from .hydrology_export import write_hydrology_graph
 from .manager import register_world, worlds_dir
 import world.render as render
@@ -800,8 +800,9 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         from .markets import world_goods
         # The author's tongues and their own market goods are the world's
         # for the whole rebuild, as for its requests.
+        from .publication_readers import scope as readers_scope
         with saved_worker_policy(world_dir), installed_tongues(specs_from_world_dir(world_dir)), \
-                world_goods(world_dir), cancel_scope(cancel_callback):
+                world_goods(world_dir), cancel_scope(cancel_callback), readers_scope():
             return _resimulate_with_overrides(
                 world_id, seed, preset, overrides_data, log_callback=log_callback,
                 progress_callback=progress_callback, cancel_callback=cancel_callback,
@@ -1282,8 +1283,10 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     if (local and shape_data is None and cfg.real_earth != "observed" and resumed is None
             and terrain is None and climate_ground is None and reuse_checkpoint and datum_migration is None):
         from .edit_influence import analyse
+        from .manifest import shared_reads
         try:
-            influence = analyse(out_dir, stored_overrides, overrides_data)
+            with shared_reads(("world_summary.json",), frozen=True):
+                influence = analyse(out_dir, stored_overrides, overrides_data)
         except Exception as exc:  # noqa: BLE001 - an estimate never fails a rebuild
             influence_note = f"the edit's reach could not be measured ({type(exc).__name__}: {exc})"
         else:
@@ -1405,9 +1408,17 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         # The dunes' drift table is worked out beside the ground's stages,
         # as a whole rebuild works it out beside its climate (_simulate_world).
         from .generation_performance import current_limit
-        if current_limit() > 1:
+        # The products of the ground, the saved world's checks and its
+        # library are worked out in processes of their own, warm by the time
+        # the ground is solved.
+        if _opens_on_map(ctx):
+            from . import publication_readers
+            ctx.readers = publication_readers.start(int(cfg.width) * int(cfg.height))
+        if current_limit() > 1 and getattr(ctx, "readers", None) is None:
             from .dune_fields import work_out_ahead
             work_out_ahead()
+        elif hasattr(getattr(ctx, "emit_preview", None), "readers"):
+            ctx.emit_preview.readers = ctx.readers
         try:
             # The ground read back and worn again is the bar's first phase:
             # on a Full world it is half a minute the bar used to sit at 0%.
@@ -1871,20 +1882,26 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         author_lines = lines or river_guide.author_lines(ctx.overrides_data.get("feature_removals", []))
         author_guide = river_guide.guide_from_recipe(out_dir)
         if (author_lines or author_guide) and not ground_as_supplied(cfg):
-            graded, shaped = river_guide.shape_ground(
+            network = river_guide.author_network(
                 grid, elev, land, author_lines, author_guide,
+                heights_win=river_guide.author_heights(
+                    terrain_import.report if terrain_import is not None else None))
+            graded, shaped = river_guide.shape_ground(
+                grid, elev, land, author_lines, author_guide, network=network,
                 lake_depth_m=float(cfg.lake_min_depth_m) + 5.0)
             elev = np.asarray(graded, dtype=np.asarray(elev).dtype)
             point.tec.elevation = point.elev = elev
             point.author_ground = SimpleNamespace(
-                lines=author_lines, guide=author_guide, report=shaped,
-                lakes=river_guide.lake_mask(author_guide, grid.w, grid.h) & np.asarray(land, dtype=bool))
+                lines=author_lines, guide=author_guide, report=shaped, network=network,
+                lakes=(network.lake > 0).reshape(grid.h, grid.w))
             step(f"  author rivers: {shaped['networks']} network"
                  f"{'' if shaped['networks'] == 1 else 's'} graded toward "
                  f"{'their' if shaped['networks'] != 1 else 'its'} mouth"
                  f"{'s' if shaped['networks'] != 1 else ''}, {len(shaped['lakes'])} drawn lake"
                  f"{'' if len(shaped['lakes']) == 1 else 's'} cut to "
-                 f"{'their' if len(shaped['lakes']) != 1 else 'its'} drawn extent")
+                 f"{'their' if len(shaped['lakes']) != 1 else 'its'} drawn extent"
+                 + (f"; {shaped['ended_short']} river stretches end short of ground too high to cut"
+                    if shaped["ended_short"] else ""))
     step(f"  land {grid.cell_area_km2[land].sum() / grid.total_area_km2:.1%}, "
          f"relief {elev.min():z.0f} m to {elev.max():z.0f} m")
     # The first moment there is a world to look at, rather than a bar.
@@ -2067,8 +2084,11 @@ def _simulate_water(ctx, point):
                 land_evaporation=land_evaporation)
         if observations is not None:
             observations.apply_climate(clim)
-            clim.observed_koppen = np.where(land, observations.koppen, -1)
-            clim.observed_land_cover = np.where(land, observations.cover, 255).astype(np.uint8)
+            surveyed, classes = land, observations.koppen
+            if observations.moved is not None:
+                surveyed, classes = land & ~observations.moved, observations.moved_koppen
+            clim.observed_koppen = np.where(land, classes, -1)
+            clim.observed_land_cover = np.where(surveyed, observations.cover, 255).astype(np.uint8)
             ctx.observations = observations
         climate_workers = getattr(clim, 'execution_workers', 1)
         step(f"climate seasons: {climate_workers} worker{'s' if climate_workers != 1 else ''}; simulation detail unchanged")
@@ -2161,6 +2181,10 @@ def _simulate_water(ctx, point):
         water.built_deltas = built_deltas
         water.estuary_mouths = estuary_mouths
         water.course_memo = course_memo(ctx)
+        if final and author_ground is not None and (author_ground.guide or {}).get("mode") == "only-mine":
+            # ``river_guide.only_mine`` traces the channels again without the
+            # world's own, and draws their courses then.
+            water.draw_courses = False
         if terrain_import is not None:
             from .drawn_rivers import drawn_sources_from_recipe
             recipe_sources = drawn_sources_from_recipe(out_dir)
@@ -2184,9 +2208,38 @@ def _simulate_water(ctx, point):
             if getattr(water, "authored_land_mask", None) is not None:
                 water.authored_land_mask = (np.asarray(water.authored_land_mask, dtype=bool)
                                             & ~author_ground.lakes)
+            if author_ground.guide["mode"] == "only-mine":
+                # The lakes they drew are the lakes: no other hollow of
+                # their map holds one, and its water passes on.
+                covered = getattr(terrain_import, "coverage", None)
+                undrawn = land & ~author_ground.lakes
+                if covered is not None:
+                    undrawn &= np.asarray(covered, dtype=bool)
+                water.authored_land_mask = (undrawn if water.authored_land_mask is None
+                                            else undrawn | water.authored_land_mask)
             lines = getattr(water, "channel_inclusion_mask", None)
             if lines is not None:
                 water.channel_inclusion_mask = np.asarray(lines, dtype=bool) & ~author_ground.lakes
+            # Held at its level, as a lake level the author set is, whatever
+            # the climate would leave standing there.
+            water.authored_lake_fills = [
+                *({"lon": row["lon"], "lat": row["lat"], "level_m": row["level_m"]}
+                  for row in author_ground.report["lakes"]),
+                *getattr(water, "authored_lake_fills", ())]
+        if author_ground is not None and author_ground.lines:
+            # Its rivers run the way they were found to on the ground they
+            # were drawn on (world/author_drainage.py), not each connected
+            # patch of them to its one lowest cell.
+            network = author_ground.network
+            water.line_downstream = network.down.reshape(land.shape)
+            water.author_channels = ((network.down != -2) & (network.lake == 0)).reshape(land.shape)
+            joined = np.zeros(land.shape, dtype=bool)
+            joined.flat[network.joined] = True
+            held_lines = getattr(water, "channel_inclusion_mask", None)
+            if held_lines is not None:
+                water.channel_inclusion_mask = np.asarray(held_lines, dtype=bool) | (joined & land)
+            if network.heights_win:
+                water.line_ground_kept = (network.down != -2).reshape(land.shape)
         return water
 
     # The eroded terrain's own water is needed only where the drainage repair
@@ -2211,7 +2264,8 @@ def _simulate_water(ctx, point):
         held, author_ground.report["after_erosion"] = river_guide.shape_ground(
             grid, hyd.elev, land, author_ground.lines, author_ground.guide, basins=False,
             lake_depth_m=float(cfg.lake_min_depth_m) + 5.0,
-            levels={row["key"]: row["level_m"] for row in author_ground.report["lakes"]})
+            levels={row["key"]: row["level_m"] for row in author_ground.report["lakes"]},
+            network=author_ground.network)
         hyd.elev = np.asarray(held, dtype=np.asarray(hyd.elev).dtype)
     if sculpt_layer is not None:
         # The strokes painted on continent and region maps, back on the
@@ -2239,6 +2293,11 @@ def _simulate_water(ctx, point):
         mapping = (terrain_import.report or {}).get("mapping") or {}
         if "borrowed_relief_drainage" not in mapping:
             repair_protected |= np.asarray(terrain_import.authored_land, dtype=bool)
+    if author_ground is not None:
+        # A drawn lake is a hollow on purpose: its shore and its outlet's
+        # sill stay, or the repair would drain it as a stray pit.
+        drawn = np.asarray(author_ground.lakes, dtype=bool)
+        repair_protected |= (drawn | grid.neighbors8(drawn).any(axis=0)) & land
     # The repair reads the eroded ground as the archive keeps it, as a local
     # rebuild (world/local_rebuild.py) reads it back.
     elev, repair_delta, terrain_repair = repair_drainage_terrain(
@@ -2253,11 +2312,8 @@ def _simulate_water(ctx, point):
     from .basin_outlets import incise as incise_outlets
     outlet_protected = repair_protected.copy()
     if author_ground is not None:
-        # The author's drawn lakes, their shores and their river lines.
-        from . import river_guide
-        drawn = np.asarray(author_ground.lakes, dtype=bool)
-        outlet_protected |= drawn | (grid.neighbors8(drawn).any(axis=0) & land)
-        outlet_protected |= river_guide.line_mask(author_ground.lines, grid.w, grid.h) & land
+        # Their river lines too (the lakes are in the repair's mask).
+        outlet_protected |= (author_ground.network.down != -2).reshape(land.shape)
     lines = getattr(make_hydrology(elev, clim), "channel_inclusion_mask", None)
     if lines is not None:
         # A river the author drew keeps the ground it was drawn on.
@@ -2495,12 +2551,13 @@ def _simulate_water(ctx, point):
     if author_ground is not None and author_ground.guide is not None:
         from . import river_guide
         if author_ground.guide["mode"] == "only-mine":
-            # Where the water reaches the author's rivers, theirs are the
-            # only channels; elsewhere the simulation still adds its own.
+            # The author's rivers are the only channels on their map.
+            network = author_ground.network
             author_ground.report["channels"] = river_guide.only_mine(
-                hyd, author_ground.lines, author_ground.guide)
+                hyd, (network.down != -2) & (network.lake == 0),
+                getattr(terrain_import, "coverage", None))
         author_ground.report["mode"] = author_ground.guide["mode"]
-        author_ground.report["lakes_kept"] = river_guide.lakes_kept(hyd, author_ground.guide)
+        author_ground.report["lakes_kept"] = river_guide.lakes_kept(hyd, author_ground.network)
     feature_edit_report = {
         "hydrology": apply_hydrology_feature_removals(
             grid, hyd, feature_removals),
@@ -2721,9 +2778,29 @@ def _finish_resources(ctx, cover):
                 return call()
         return pool.submit(copy_context().run, scoped)
 
+    # A local rebuild's readers (world/publication_readers.py) are warm by
+    # now, and work a chain out without taking turns under the interpreter
+    # lock with the ones left here.
+    readers = getattr(ctx, "readers", None)
+
+    def chain(lane, function, *args):
+        """A chain of world/ground_products.py: a call that waits for it."""
+        job = (readers.submit(lane, "ground_products", function.__name__, None,
+                              _products.packed_grid(grid), *args)
+               if readers is not None and readers.count > 1 else None)
+        if job is None:
+            return stage(lambda: function(grid, *args)).result
+
+        def wait():
+            from .publication_readers import result_or
+            return result_or(job, lambda: function(grid, *args), check=check)
+        return wait
+
     # These stages read the settled ground and write independent products.
-    # Run the independent ones side by side, then the two that read dunes or
-    # wild realms, so a Quick stroke does not pay their sum on one core.
+    # Run them side by side, each chain in its own order (the regions read
+    # the dunes, the crops the wild realms), so a Quick stroke does not pay
+    # their sum on one core.
+    from . import ground_products as _products
     step("geological resources: basin, shield and hydrothermal prospectivity",
          phase="resources")
     resources_job = stage(lambda: GeologicalResources(
@@ -2732,22 +2809,31 @@ def _finish_resources(ctx, cover):
 
     # Sand seas: where the seasonal winds pile the desert's loose sand, and
     # the dunes they raise. A reading of the ground; only the surficial
-    # cover is told, so the geology shows sand where the dunes are.
-    step("dune fields: sand seas, dune types and their drift")
-    from .dune_fields import build_dune_fields, cover_sand
-    dune_args = dict(
-        land=land, elevation=elev, aridity=aridity, canopy=canopy,
-        biome_id=biome_id,
-        season_winds=[(season["wind_u"], season["wind_v"])
-                      for season in clim.seasons.values()],
-        season_weights=getattr(clim, "season_weights", None),
-        season_temperatures=[season["temperature"] for season in clim.seasons.values()],
-        is_river=hyd.is_river, channel_regime=hyd.channel_regime_id,
-        salt_pan=hyd.salt_pan, lake=hyd.lake, lake_regime=hyd.lake_regime_id,
-        lithology_id=surface.lithology_id, surface_cover=surface.surface_cover_id,
-        ice_fraction=clim.ice_fraction, temp_warmest=clim.temp_warmest,
-        drainage_km2=hyd.drainage_km2)
-    dunes_job = stage(lambda: build_dune_fields(grid, **dune_args))
+    # cover is told, so the geology shows sand where the dunes are. The
+    # world's natural regions follow, which tell a sand sea from a plain.
+    step("dune fields and physiography: sand seas, dune types, and the world's natural regions")
+    from .dune_fields import cover_sand
+    land_job = chain(
+        "goods", _products.sand_and_regions,
+        dict(land=land, elevation=elev, aridity=aridity, canopy=canopy,
+             biome_id=biome_id,
+             season_winds=[(season["wind_u"], season["wind_v"])
+                           for season in clim.seasons.values()],
+             season_weights=getattr(clim, "season_weights", None),
+             season_temperatures=[season["temperature"] for season in clim.seasons.values()],
+             is_river=hyd.is_river, channel_regime=hyd.channel_regime_id,
+             salt_pan=hyd.salt_pan, lake=hyd.lake, lake_regime=hyd.lake_regime_id,
+             lithology_id=surface.lithology_id, surface_cover=surface.surface_cover_id,
+             ice_fraction=clim.ice_fraction, temp_warmest=clim.temp_warmest,
+             drainage_km2=hyd.drainage_km2),
+        dict(moisture=aridity, temperature=clim.temp_annual, biome_id=biome_id,
+             bedrock_id=getattr(surface, "bedrock_id", None),
+             drainage_km2=getattr(hyd, "drainage_km2", None),
+             is_river=getattr(hyd, "is_river", None),
+             # A local rebuild divides again only the regions its edit reaches.
+             held=getattr(ground, "held_regions", None)),
+        getattr(ground, "saved_winds", None),
+        readers.drift_table() if readers is not None else None)
 
     # Wild crops, natural regions and aquifers.
     #
@@ -2757,8 +2843,8 @@ def _finish_resources(ctx, cover):
     # domestication.json on disk describing the terrain the author had just
     # changed. Stale is worse than absent: the aquifer view still answered,
     # and answered about a world that no longer existed.
-    step("biogeography: realms of wild life, parted by sea, mountain and desert")
-    from world.biogeography import build_realms, read_lineage, unit_map
+    step("biogeography and domestication: realms of wild life, and where farming could begin")
+    from world.biogeography import read_lineage, unit_map
     from world.biogeography import published as _bio_published
     lineage = read_lineage(out_dir) if tec.foundation is not None else None
     foundation_fields = getattr(tec, "foundation_fields", None) if lineage else None
@@ -2766,15 +2852,19 @@ def _finish_resources(ctx, cover):
                           foundation_fields["crust_kind"], lineage["n_plates"])
                  if foundation_fields is not None else None)
     bio_lineage = lineage if foundation_fields is not None else None
-    biogeography_job = stage(lambda: build_realms(
-        land, elev, radius_km=grid.radius_km, aridity=aridity, biome_id=biome_id,
-        units=bio_units, lineage=bio_lineage))
+    life_job = chain(
+        "ground", _products.wild_life, land, elev,
+        dict(aridity=aridity, biome_id=biome_id, units=bio_units, lineage=bio_lineage),
+        dict(temp_annual=clim.temp_annual, temp_coldest=clim.temp_coldest,
+             precip_mm=clim.precip_annual, moisture=aridity, biome_id=biome_id,
+             soil_fertility=getattr(surface, "fertility", None),
+             slope=getattr(hyd, "max_slope", None),
+             held=getattr(ground, "held_crops", None)))
 
     step("aquifers: water-bearing bodies and their geometry")
-    from world.aquifers import build_aquifers, pluvial_strength
+    from world.aquifers import pluvial_strength
     from world.surface import BEDROCK_INDEX
-    aquifer_job = stage(lambda: build_aquifers(
-        grid, elev, land,
+    water_job = chain("ground", _products.ground_water, elev, land, dict(
         permeability=getattr(hyd, "substrate_permeability", None),
         storage_mm=getattr(hyd, "groundwater_storage_mm", None),
         bedrock_id=surface.bedrock_id, bedrock_index=BEDROCK_INDEX,
@@ -2793,37 +2883,13 @@ def _finish_resources(ctx, cover):
         pluvial=pluvial_strength(cfg),
         fault_intensity=getattr(tec, "b_intensity", None)))
 
-    biogeography = biogeography_job.result()
+    resources = resources_job.result()
+    biogeography, domestication = life_job()
+    aquifers = water_job()
     step(f"  {len(biogeography['realms'])} realms of wild life")
-    step("domestication: wild crop packages and where farming could begin")
-    from world.domestication import build_domestication
-    domestication_job = stage(lambda: build_domestication(
-        grid, land, temp_annual=clim.temp_annual,
-        temp_coldest=clim.temp_coldest, precip_mm=clim.precip_annual,
-        moisture=aridity, elevation=elev, biome_id=biome_id,
-        soil_fertility=getattr(surface, "fertility", None),
-        slope=getattr(hyd, "max_slope", None), biogeography=biogeography,
-        held=getattr(ground, "held_crops", None)))
-
-    dunes = dunes_job.result()
+    dunes, physiography = land_job()
     surface.surface_cover_id = cover_sand(surface.surface_cover_id,
                                           dunes["dune_type_id"])
-    step("physiography: the world's natural regions")
-    from world.physiography import build_physiography
-    physiography_job = stage(lambda: build_physiography(
-        grid, elev, land,
-        moisture=aridity, temperature=clim.temp_annual, biome_id=biome_id,
-        bedrock_id=getattr(surface, "bedrock_id", None),
-        drainage_km2=getattr(hyd, "drainage_km2", None),
-        is_river=getattr(hyd, "is_river", None),
-        dune_type=dunes["dune_type_id"], dune_drift=dunes["dune_drift_deg"],
-        dune_height=dunes["dune_height_m"],
-        # A local rebuild divides again only the regions its edit reaches.
-        held=getattr(ground, "held_regions", None)))
-    resources = resources_job.result()
-    aquifers = aquifer_job.result()
-    domestication = domestication_job.result()
-    physiography = physiography_job.result()
     if pool is not None:
         pool.shutdown(wait=True)
     if physiography.get("local_rebuild"):
@@ -3313,16 +3379,22 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     from .live_preview import flush as _flush_pictures
     _flush_pictures(ctx.out_dir)
     ctx.drawn_beside = []
+    #: What a failure must end before the folder is put back.
+    ctx.unfinished = []
     try:
         from .population import publication_references
         with publication_references():
             return _publish(ctx, sim)
+    except BaseException:
+        for end in ctx.unfinished:
+            end()
+        raise
     finally:
         # Work drawn on a worker beside the rest (the city plans) is done
         # before this returns or fails: nothing writes into the world after.
         for wait in ctx.drawn_beside:
             wait(quiet=True)
-        del ctx.drawn_beside
+        del ctx.drawn_beside, ctx.unfinished
 
 
 #: What a drawing done beside the build is allowed to add to it, unless the
@@ -3446,19 +3518,36 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         except Exception as exc:  # a cache must never cost a rebuild
             step(f"  the simulated world was not kept for the next rebuild: {exc}")
 
+    # The peoples' reference numbers read the ground, the towns and the roads,
+    # all settled here: a reader works them out beside the naming.
+    parcels_job = None
+    if (getattr(ctx, "readers", None) is not None and not resumed
+            and getattr(settle, "realm", None) is not None):
+        from .population import simulation_ahead
+        parcels_job = ctx.readers.submit("ground", "population", "parcel_reference", None,
+                                         simulation_ahead(sim, seed, grid, float(cfg.radius_km)))
+
     # Placement needs only the archive fields and the delta arms, which
     # are final here. Run it beside naming. Pricing still reads the saved
     # archive and the finished roads, and only reuses an exact field match.
     archive = None
     placements = None
     if local_map and not resumed:
-        from .deposits import warm_placement
+        from .deposits import placement_inputs, warm_placement
         from .generation_performance import artwork_workers, current_limit
+        readers = getattr(ctx, "readers", None)
         room = int(cfg.width) * int(cfg.height) * 1600
-        if current_limit() > 1 and artwork_workers(2, room) > 1:
+        if current_limit() > 1 and (readers is not None or artwork_workers(2, room) > 1):
+            # Which landmass each cell is on, saved with the archive.
+            from .continents import landmass_labels
+            sim.landmass_id = landmass_labels(grid, land)
             archive = _archive_members(cfg, sim)
-            placements = _drawn_beside(ctx, warm_placement, archive, cfg,
-                                        getattr(hyd, "lake_routing", None), room=room)
+            placed = placement_inputs(archive, cfg, getattr(hyd, "lake_routing", None))
+            if readers is not None:
+                # In the reader that prices the goods, which finds it there.
+                readers.submit("goods", "deposits", "warm_placement", None, *placed)
+            else:
+                placements = _drawn_beside(ctx, warm_placement, *placed, room=room)
 
     # Inject custom Story Pins into fantasy regions
     custom_pois = overrides_data.get("custom_pois", [])
@@ -3551,6 +3640,11 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # renumbered here, before anything reads the regions; it is named last.
     region_order = (_continuity.keep_regions(out_dir, physiography)
                     if continuing else None)
+    # The regions have the numbers the archive saves; nothing after this
+    # changes a field of it. A local rebuild with cores to spare compresses it
+    # beside the naming, and puts it in place at the commit point.
+    staged = (_stage_archive(ctx, archive, simulation_kept, getattr(sim, "terrain_kept", None))
+              if archive is not None and getattr(ctx, "readers", None) is not None and cfg.save_npz else None)
     from .lore_override import get_lore_overrides, rename_regions
     # Every river whose valley the sea drowned is named, so its firth or ria
     # carries a real river's name (world/geosite_shaped.py).
@@ -3793,7 +3887,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # framed from. Read off the land the archive saves, so a local rebuild
     # keeps the two together.
     from .continents import continent_bounds, landmass_labels
-    sim.landmass_id = landmass_labels(grid, land)
+    if archive is None:
+        sim.landmass_id = landmass_labels(grid, land)
     stats["continent_bounds"] = continent_bounds(grid, sim.landmass_id, stats["landmasses"])
     stats["region_briefs"] = region_report
     if published.get("workshop_shape"):
@@ -3942,7 +4037,10 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         seats_of=provinces.saved_seats(saved_division, seat_now))
     lore_data["provinces"] = json.loads(json.dumps(province_geometry["provinces"]))
     from .regiments import stations as regiment_stations
-    from .population import simulation_reference
+    from .population import adopt_parcels, simulation_reference
+    if parcels_job is not None:
+        from .publication_readers import result_or
+        adopt_parcels(result_or(parcels_job, lambda: None))
     stats['population_reference'] = simulation_reference(
         sim, stats, lore_data, seed, grid, provinces=(province_raster, province_geometry["provinces"]))
     lore_data["realm_settlements"] = regiment_stations(province_geometry["realms"], stats, named)
@@ -4007,16 +4105,20 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # A live local edit already has every vector input. Draw alongside
     # the archive and sheet keys, before pricing the goods
     # (the deposits read world_features.geojson).
+    geojson = None
+
     def draw_vectors():
         try:
             export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named,
-                                 elevation=elev)
+                                 elevation=elev, geojson=geojson)
         except GenerationCancelled:
             raise
         except Exception as exc:  # noqa: BLE001 - one export, not the world
             return f"  the vector exports were not written: {type(exc).__name__}: {exc}"
 
-    vectors = _drawn_beside(ctx, draw_vectors) if local_map else draw_vectors
+    readers = getattr(ctx, "readers", None) if local_map else None
+    vectors = (_drawn_beside(ctx, draw_vectors) if local_map and readers is None
+               else draw_vectors)
 
     # The numerical archive goes first, before a single map is drawn from it.
     # Every archive-backed request the studio makes while the rest of this
@@ -4027,11 +4129,38 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # a tester saw edits take five minutes to appear and "flicker in and out
     # of existence" as they panned.
     if not resumed:
-        _write_simulation_record(ctx, sim, archive)
-        del archive
+        _write_simulation_record(ctx, sim, archive, staged)
+        del archive, staged
 
     from .transport_facts import write_transport_source
     write_transport_source(out_dir, settle, grid, named)
+
+    # In a local rebuild with readers, the markets, the ground's half of the
+    # saved world's checks and the pictures of its realms and cities are read
+    # from what is on disk by now, in their own processes, while the rest of
+    # the story is written here.
+    goods_reckoned = bool(cfg.save_json and cfg.save_npz)
+    priced = ground_checks = library = None
+    if readers is not None:
+        # The markets' ground reads the features; the drawing and the bundle
+        # follow beside the rest.
+        try:
+            geojson = export_geojson(o, grid, land, hyd, civ, fant, settle, named)
+        except GenerationCancelled:
+            raise
+        except Exception as exc:  # noqa: BLE001 - one export: the bundle tries again
+            step(f"  the vector features were not written ahead: {type(exc).__name__}: {exc}")
+        if not resumed:
+            write_hydrology_graph(o, hyd)
+        write_world_config(o, cfg, stamp=_kept_stamp(ctx), **(ctx.local_paths or {}))
+        ground_checks = readers.submit("ground", "scientific_validation", "publication_ground_checks", o)
+        if goods_reckoned:
+            story = publication_work.packed_story(lore_data, stats)
+            priced = readers.submit("goods", "override", "_goods_beside", o, story,
+                                    province_geometry["realms"], named, author_lore,
+                                    float(cfg.radius_km), _held_market_counts(ctx))
+            library = publication_work.Library(o, readers, _library_plan(ctx), story)
+        vectors = _drawn_beside(ctx, draw_vectors)
 
     # 9. Pin the new sources before handing any layer to a reader.
     if early:
@@ -4088,7 +4217,6 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # Compendium and handbooks were always drawn again from that reckoning:
     # they are drawn once, after it (0.7 s at Quick). A world without its
     # archive or summary reckons nothing and draws them here.
-    goods_reckoned = bool(cfg.save_json and cfg.save_npz)
     if not goods_reckoned:
         build_codex_vault(out_dir, lore_data, stats)
         build_handbooks(out_dir, lore_data, stats)
@@ -4135,7 +4263,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     warning = vectors()
     if warning:
         step(warning)
-    if not resumed:
+    if readers is None and not resumed:
         write_hydrology_graph(o, hyd)
 
     # The exact configuration this world was built from, next to the world:
@@ -4150,7 +4278,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         stats["acceleration"] = acceleration
     if cfg.save_json and (defer_goods or not goods_reckoned):
         atomic_write_json(f"{o}/world_summary.json", stats)
-    write_world_config(o, cfg, stamp=_kept_stamp(ctx), **(ctx.local_paths or {}))
+    if readers is None:
+        write_world_config(o, cfg, stamp=_kept_stamp(ctx), **(ctx.local_paths or {}))
     # What each place makes is read from the finished world: the species
     # ranges from its archive, the worked deposits from its archive, summary,
     # roads and features. Only now are all of them written, so the markets
@@ -4165,9 +4294,14 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             # A speculative miss (including a memory failure) is harmless.
             # The mandatory pass below still propagates a real pricing error.
             placements(quiet=True)
-        with pending_summary(o, stats):
-            _reckon_goods(out_dir, lore_data, stats, province_geometry["realms"], named,
-                          author_lore, float(cfg.radius_km), _held_market_counts(ctx))
+        from .publication_readers import result_or
+        reckoned = result_or(priced, lambda: None)
+        if reckoned is not None:
+            _take_goods(lore_data, stats, reckoned)
+        else:
+            with pending_summary(o, stats):
+                _reckon_goods(out_dir, lore_data, stats, province_geometry["realms"], named,
+                              author_lore, float(cfg.radius_km), _held_market_counts(ctx))
         if not local_map:
             # The vault and handbooks below share one political
             # presentation through the summary; resolve it before the
@@ -4175,6 +4309,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             # saved file goes without it (6b4bdc746 moved this write up).
             from .political_presentation import resolve_political_presentation
             resolve_political_presentation(out_dir, lore_data, stats)
+        if library is not None:
+            library.fold(stats)
         atomic_write_json(f"{o}/world_summary.json", stats)
         if local_map:
             _write_lore(os.path.join(o, "world_lore.json"), lore_data)
@@ -4194,6 +4330,105 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     if follow_pairs is not None:
         _list_plain_mentions(ctx)
     _note_lore_changes(ctx, lore_watch_before, follow_pairs)
+    # Every file those checks read is final; what is left here does not
+    # touch one.
+    checking = (publication_work.LocalChecks.begin(o, readers, ground_checks)
+                if readers is not None else None)
+    if library is not None:
+        library.bind()
+
+    from . import stage_points
+    terrain_kept = getattr(sim, "terrain_kept", None)
+
+    def keep_answers(out_dir, step):
+        """What this build searched, named and drew, for the next to take
+        back where its edit does not reach."""
+        lane_memo = getattr(ctx, "lane_memo", None)
+        if lane_memo is not None:
+            # The sea lanes' searches, for the next rebuild to take the lanes its
+            # edit does not reach from (transport_routing.SolveMemo).
+            from .transport_routing import SEA_LANE_MEMO
+            try:
+                lane_memo.save(os.path.join(stage_checkpoint.cache_dir(out_dir), SEA_LANE_MEMO))
+            except OSError as exc:
+                step(f"  the sea lanes were not kept for the next rebuild: {exc}")
+        drafts = getattr(ctx, "draft_memo", None)
+        forge.choice_memo.save()
+        if drafts is not None:
+            # The names' drafts, for the next rebuild to take back those its
+            # edit does not reach (names.DraftMemo).
+            from .names import DRAFT_MEMO
+            try:
+                drafts.save(os.path.join(stage_checkpoint.cache_dir(out_dir), DRAFT_MEMO))
+            except OSError as exc:
+                step(f"  the names' drafts were not kept for the next rebuild: {exc}")
+        river_courses = getattr(ctx, "course_memo", None)
+        if river_courses is not None and not resumed:
+            # The reaches' courses, for the next rebuild to take back those its
+            # edit does not reach (river_course.CourseMemo).
+            from .river_course import COURSE_MEMO
+            try:
+                river_courses.save(os.path.join(stage_checkpoint.cache_dir(out_dir), COURSE_MEMO))
+            except OSError as exc:
+                step(f"  the river courses were not kept for the next rebuild: {exc}")
+
+    # From here on the saved world's files are final, all but the records
+    # below, so its checkpoints can be written: beside the rest in a local
+    # rebuild, which must first check the world it saved, and in the
+    # background publication otherwise.
+    import logging
+    saved = copy.copy(ctx)
+    saved.step = logging.getLogger(__name__).info
+
+    def cache_simulation(root):
+        # Create can rename a world after naming it. No writer follows
+        # a stale path, or calls back into the now completed build job.
+        saved.out_dir = root
+        saved.cfg = dataclasses.replace(ctx.cfg, out_dir=root)
+        if getattr(ctx, "checkpoints_packed", None) is not None:
+            ctx.checkpoints_packed.exception()
+        stage_checkpoint.save_both(saved, sim, simulation_kept, terrain_kept)
+        # publish consumes saved_head and saved_ground from save_both.
+        stage_points.publish(saved)
+        if local_map:
+            keep_answers(root, saved.step)
+
+    checkpoint_job = None
+
+    def settle_checkpoint():
+        # Nothing may still write the checkpoint once the build fails and
+        # the folder is rolled back, or once its stage writers are closed.
+        nonlocal checkpoint_job
+        job, checkpoint_job = checkpoint_job, None
+        if job is None:
+            return None
+        try:
+            job.result()
+        except Exception:
+            return None
+        return job
+
+    if local_map:
+        # The checkpoint pair reads different files and can compress while
+        # the checks inspect the saved world, so a Quick edit does not pay
+        # their sum in background publication. A one-worker (low memory) run
+        # keeps them one after the other: the checks alone read the archive
+        # back.
+        from .generation_performance import current_limit, worker_limit
+        limit = current_limit()
+        if limit > 1:
+            from concurrent.futures import ThreadPoolExecutor
+            from contextvars import copy_context
+
+            def overlapped(root):
+                # A fresh thread has no run policy of its own.
+                with worker_limit(limit):
+                    cache_simulation(root)
+
+            pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='local-checkpoint')
+            checkpoint_job = pool.submit(copy_context().run, overlapped, o)
+            pool.shutdown(wait=False)
+            ctx.unfinished.append(settle_checkpoint)
 
     actual_name = (named or {}).get("world", f"World {seed}")
     abs_lat = np.abs(grid.lat2d_deg)
@@ -4222,7 +4457,6 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     except Exception as e:
         print(f"Warning: snapshot failed: {e}")
 
-    terrain_kept = getattr(sim, "terrain_kept", None)
     # Every file the saved world's checks read is final here, and the
     # checkpoints below are mostly compressing: the checks run beside them
     # (publication.finish takes their report).
@@ -4235,7 +4469,6 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         checks = _drawn_beside(ctx, publication_checks, out_dir,
                                room=int(cfg.width) * int(cfg.height) * 1600)
     # The two checkpoints are written side by side (world/stage_checkpoint.py).
-    from . import stage_points
     if not early:
         why_not, ground_not = stage_checkpoint.save_both(ctx, sim, simulation_kept, terrain_kept)
         stage_points.publish(ctx)
@@ -4249,34 +4482,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             step("  kept the ground: a rebuild that changes only the peoples, realms or "
                  "settlements will start at the peoples" if not ground_not else
                  f"  a rebuild that changes the peoples will simulate the ground again: {ground_not}")
-    lane_memo = getattr(ctx, "lane_memo", None)
-    if lane_memo is not None:
-        # The sea lanes' searches, for the next rebuild to take the lanes its
-        # edit does not reach from (transport_routing.SolveMemo).
-        from .transport_routing import SEA_LANE_MEMO
-        try:
-            lane_memo.save(os.path.join(stage_checkpoint.cache_dir(out_dir), SEA_LANE_MEMO))
-        except OSError as exc:
-            step(f"  the sea lanes were not kept for the next rebuild: {exc}")
-    drafts = getattr(ctx, "draft_memo", None)
-    forge.choice_memo.save()
-    if drafts is not None:
-        # The names' drafts, for the next rebuild to take back those its
-        # edit does not reach (names.DraftMemo).
-        from .names import DRAFT_MEMO
-        try:
-            drafts.save(os.path.join(stage_checkpoint.cache_dir(out_dir), DRAFT_MEMO))
-        except OSError as exc:
-            step(f"  the names' drafts were not kept for the next rebuild: {exc}")
-    river_courses = getattr(ctx, "course_memo", None)
-    if river_courses is not None and not resumed:
-        # The reaches' courses, for the next rebuild to take back those its
-        # edit does not reach (river_course.CourseMemo).
-        from .river_course import COURSE_MEMO
-        try:
-            river_courses.save(os.path.join(stage_checkpoint.cache_dir(out_dir), COURSE_MEMO))
-        except OSError as exc:
-            step(f"  the river courses were not kept for the next rebuild: {exc}")
+    if not local_map:
+        keep_answers(out_dir, step)
     if not early and plate_fingerprints and not why_not:
         # The plates on disk and what they were drawn from, for the next
         # rebuild that resumes from this simulation.
@@ -4287,58 +4494,11 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
 
     from . import publication
     if early:
-        import logging
-        saved = copy.copy(ctx)
-        saved.step = logging.getLogger(__name__).info
-
-        def cache_simulation(root):
-            # Create can rename a world after naming it. No writer follows
-            # a stale path, or calls back into the now completed build job.
-            saved.out_dir = root
-            saved.cfg = dataclasses.replace(ctx.cfg, out_dir=root)
-            stage_checkpoint.save_both(saved, sim, simulation_kept, terrain_kept)
-            # publish consumes saved_head and saved_ground from save_both.
-            stage_points.publish(saved)
-
-        # A local repair needs its existing whole-world fallback before
-        # committing. The ordinary path checks in the continuation. The
-        # checkpoint pair reads different files and can compress while the
-        # checks inspect the saved world, so a Quick edit does not pay their
-        # sum in background publication. A one-worker (low memory) run keeps
-        # them one after the other: the checks alone read the archive back.
         verification = None
-        checkpoint_job = None
-
-        def settle_checkpoint():
-            # Nothing may still write the checkpoint once the build fails and
-            # the folder is rolled back, or once its stage writers are closed.
-            nonlocal checkpoint_job
-            job, checkpoint_job = checkpoint_job, None
-            if job is None:
-                return None
-            try:
-                job.result()
-            except Exception:
-                return None
-            return job
-
         if local_map:
-            from .generation_performance import current_limit, worker_limit
-            limit = current_limit()
-            if limit > 1:
-                from concurrent.futures import ThreadPoolExecutor
-                from contextvars import copy_context
-
-                def overlapped(root):
-                    # A fresh thread has no run policy of its own.
-                    with worker_limit(limit):
-                        cache_simulation(root)
-
-                pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='local-checkpoint')
-                checkpoint_job = pool.submit(copy_context().run, overlapped, o)
-                pool.shutdown(wait=False)
             try:
-                verification = publication_work.LocalChecks.run(out_dir)
+                verification = (checking() if checking is not None
+                                else publication_work.LocalChecks.run(out_dir))
             except BaseException:
                 settle_checkpoint()
                 raise
@@ -4356,12 +4516,18 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         def release_stages():
             settle_checkpoint()
             stage_points.abandon(saved)
+            if readers is not None:
+                readers.close()
 
-        publication_work.open_map(o, dict(seed=int(cfg.seed), story_seed=int(story_seed),
-            radius=float(cfg.radius_km), cities=bool(cfg.generate_city_maps),
-            goods_ready=local_map, held_counts=_held_market_counts(ctx)),
+        if verification is not None:
+            verification.library = library
+        publication_work.open_map(o, dict(_library_plan(ctx), radius=float(cfg.radius_km),
+                                          goods_ready=local_map, held_counts=_held_market_counts(ctx)),
             checkpoint_after if local_map else cache_simulation,
             release_stages, checked=verification)
+        if readers is not None:
+            # The background publication has them now, and closes them.
+            readers.kept = True
     else:
         step("verifying the saved world and recording its completed outputs")
         publication.finish(out_dir, numerical=bool(cfg.save_npz), summary=bool(cfg.save_json),
@@ -4393,6 +4559,12 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     _record_build(ctx, stats, plates_meta, deferred_plates, climate_workers=workers)
     return stats
 
+
+
+def _library_plan(ctx):
+    """What the library is drawn from besides the saved world."""
+    return dict(seed=int(ctx.cfg.seed), story_seed=int(ctx.story_seed),
+                cities=bool(ctx.cfg.generate_city_maps))
 
 
 def _eager_sheets(ctx, sim, named, stats, lore_data):
@@ -5277,6 +5449,30 @@ def _reckon_goods(out_dir: str, lore_data: Dict[str, Any], stats: Dict[str, Any]
     return json.dumps({key: lore_data.get(key) for key in keys}, sort_keys=True, default=str) != before
 
 
+def _goods_beside(out_dir: str, story: bytes, realms, named, author_lore, radius_km, held_counts) -> Tuple[Dict[str, Any], List[str]]:
+    """:func:`_reckon_goods` in a process of its own: the parts of the lore
+    it rewrote and the ones it took away, for :func:`_take_goods`.
+    ``story`` is ``publication_work.packed_story``."""
+    import pickle
+    from .manifest import pending_summary
+    lore_data, stats = pickle.loads(story)
+    before = {key: pickle.dumps(value) for key, value in lore_data.items()}
+    stats["lore"] = lore_data
+    with pending_summary(out_dir, stats):
+        _reckon_goods(out_dir, lore_data, stats, realms, named, author_lore, radius_km, held_counts)
+    # The markets, and every page that quotes their goods (economic_facts.sync).
+    return ({key: value for key, value in lore_data.items() if pickle.dumps(value) != before.get(key)},
+            [key for key in before if key not in lore_data])
+
+
+def _take_goods(lore_data: Dict[str, Any], stats: Dict[str, Any], reckoned) -> None:
+    changed, gone = reckoned
+    lore_data.update(changed)
+    for key in gone:
+        lore_data.pop(key, None)
+    stats["lore"] = lore_data
+
+
 def _held_market_counts(ctx: SimpleNamespace) -> Optional[Dict[str, Any]]:
     """The counts of makers and markets the saved lore was written with, for
     a local rebuild that holds the peoples (world/local_peoples.py); None
@@ -5484,11 +5680,54 @@ def _archive_members(cfg: PlanetConfig, sim: SimpleNamespace) -> dict:
     return {}
 
 
-def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace, archive=None) -> None:
+def _stage_archive(ctx: SimpleNamespace, archive: Mapping[str, Any], simulation=None, terrain=None
+                   ) -> Callable[..., Any]:
+    """The archive compressed on a thread of its own, beside its place; a
+    call that gives the :class:`manifest.StagedArchive`. The checkpoints
+    (``simulation``, ``terrain``) look their arrays up in it there next.
+
+    Nothing of the saved world changes before that is published. Its
+    invariants are read from the file by the checks a local rebuild must
+    pass before its map opens (scientific_validation), not here as well.
+    :func:`_publish_world` takes away one a build that stopped never
+    published.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from .manifest import StagedArchive, clear_staged
+    # One a build that was killed left; no other writes in this folder now.
+    clear_staged(ctx.out_dir)
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cartovox-archive")
+    job = pool.submit(StagedArchive, f"{ctx.out_dir}/world_data.npz", archive, checked=False)
+
+    def pack():
+        from . import stage_checkpoint
+        made = job.result().index
+        try:
+            stage_checkpoint.pack(terrain, made, signed=True)
+            stage_checkpoint.pack(simulation, made)
+        except Exception:  # noqa: BLE001 - the checkpoints then do it themselves
+            pass
+    packed = pool.submit(pack)
+    pool.shutdown(wait=False)
+
+    def unpublished():
+        packed.exception()
+        try:
+            job.result().discard()
+        except Exception:  # noqa: BLE001 - raised where the archive is written
+            pass
+    ctx.unfinished.append(unpublished)
+    ctx.checkpoints_packed = packed
+    return job.result
+
+
+def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace, archive=None, staged=None) -> None:
     """The numerical archive and the three reports that describe the simulation."""
     o, cfg = ctx.out_dir, ctx.cfg
     physiography, aquifers, domestication = sim.physiography, sim.aquifers, sim.domestication
-    if cfg.save_npz:
+    if staged is not None:
+        staged().publish(wait_for_readers=True)
+    elif cfg.save_npz:
         atomic_savez_compressed(f"{o}/world_data.npz", wait_for_readers=True,
                                 **(archive if archive is not None else _archive_members(cfg, sim)))
 

@@ -1076,6 +1076,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             traceback.print_exc()
             # An answer may have been half sent: never keep this connection.
             self.close_connection = True
+            # A full disk or a locked folder is the author's to put right.
+            from world.ui_text import error_body, write_refusal
+            if write_refusal(exc) is not None:
+                return self._send_json({**error_body(exc), "reason": "write_refused"}, 500)
             # The reason itself, so a screenshot says what failed: a tester's
             # restore, rebuild and render all answered this sentence alone.
             reason = " ".join(f"{type(exc).__name__}: {exc}".split())[:300]

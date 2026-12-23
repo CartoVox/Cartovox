@@ -211,7 +211,11 @@ source keeps everything else working and the new work runs in Python or NumPy:
   the coast), `cvx_hierarchy` / `cvx_hierarchy_free` (the union-find sweep of
   `depression_hierarchy.build_hierarchy`, with CPython's `math.fsum` and
   NumPy's pairwise sum where the Python takes them) and `cvx_native_flats`
-  (`native_drainage`'s walk across equal-height plateaus). Every heap key is
+  (`native_drainage`'s walk across equal-height plateaus) and, since the
+  Sculpt stroke work of December 2026, `cvx_nearest_seed`: which seed each
+  cell is nearest by travel, for `biogeography._flood`,
+  `history_ground._flood` and `provinces._flood` (the step lengths are
+  Python's `math.hypot`, handed in). Every heap key is
   unique, so the order cells leave the heap is heapq's whatever its layout.
   `ATLAS_FLOOD_KERNEL=0` forces the Python.
 - `world/grid_kernel.py` carries the sphere grid's whole-plane work:
@@ -225,7 +229,9 @@ source keeps everything else working and the new work runs in Python or NumPy:
   products summed in NumPy's pairwise order) and, since version 2,
   `cvx_distance_envelope` (`sphere.jump_flood_distance`'s second pass: the
   per-column envelope sweep and its `searchsorted` reading, the cosines,
-  sines and tangents NumPy's, handed in). `ATLAS_GRID_KERNEL=0` forces
+  sines and tangents NumPy's, handed in) and, since the Sculpt stroke work of
+  December 2026, `cvx_smoothstep` (`sphere.smoothstep`'s ramp of a float64
+  plane between two plain edges). `ATLAS_GRID_KERNEL=0` forces
   NumPy. NumPy's pairwise sum (blocks of 128, eight accumulators) is
   reproduced, not called, so `grid_kernel.sums_agree()` compares the two on
   runs of many lengths once per process and leaves the sums to NumPy if they

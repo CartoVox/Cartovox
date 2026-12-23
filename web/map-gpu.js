@@ -439,6 +439,8 @@
       rgb*=dry?.62+.5*shade:.85+.25*mix(.75,shade,seaLight);
     }
     if((flags&8)!=0) rgb=strip[dry?0:1]*(.62+.5*shade);
+    // Still water, as the exports draw it (world/continent_views.py draw_lakes).
+    if((flags&4)!=0 && look!=SATELLITE) rgb=vec3(122,168,196)*(.88+.16*shade);
     if(edgeKind!=0) rgb=discEdge(rgb);
     pixel=vec4(rgb/255.,(flags&2)==0?1.:0.);
   }`;
@@ -577,7 +579,7 @@
     if (end >= blob.size || end > 16384) throw Error('Field header');
     const meta = JSON.parse(await blob.slice(4, end).text());
     const { w, h } = meta;
-    if (meta.version !== 4 || (x != null && meta.x !== x) || (y != null && meta.y !== y)
+    if (meta.version !== 5 || (x != null && meta.x !== x) || (y != null && meta.y !== y)
         || !(meta.sampled ? [4, 8, 10] : [10, 14]).includes(meta.planes) || !(w > 0 && w <= 512 && h > 0 && h <= 512)) {
       throw Error('Field dimensions');
     }

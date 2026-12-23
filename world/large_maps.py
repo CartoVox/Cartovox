@@ -156,7 +156,7 @@ ROUTE_INKS = {"railway": "rgba(52, 52, 58, 0.9)", "sea_lane": "rgba(58, 130, 168
 #: width and dash, px.
 DIVISION_STYLES = {"realm": (1.3, (5.0, 3.0)), "state": (0.9, (3.0, 3.0)),
                    "county": (0.6, (1.5, 2.5))}
-LAKE_RGB = np.array((122, 168, 196), dtype=np.float32)
+LAKE_RGB = cv.LAKE_RGB
 
 
 class LargeMapError(ValueError):
@@ -892,8 +892,7 @@ def paint_sampled(sampled: Dict[str, np.ndarray], view: str, season: Optional[st
     if "lake" in sampled:
         lake = np.asarray(sampled["lake"]).astype(bool) & land
         if lake.any():
-            water = LAKE_RGB * (0.88 + 0.16 * sampled["_shade"][..., None])
-            rgb = np.where(lake[..., None], water, rgb)
+            rgb = cv.draw_lakes(rgb, lake, sampled["_shade"])
     paint_view(rgb, look.get("planet_palette", EARTH), view, sampled["elevation"], land,
                biome_id=sampled.get("biome_id"), lake=lake)
     return np.clip(rgb + 0.5, 0, 255).astype(np.uint8)

@@ -29,7 +29,10 @@
   const api = Object.freeze(factory());
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.AtlasMapNames = api;
-  if (root?.document && typeof module === 'undefined') api.start(root);
+  if (root?.document && typeof module === 'undefined') {
+    // The running lettering, for the picture of the map as shown.
+    root.AtlasMapNames = Object.freeze({ ...api, instance: api.start(root) });
+  }
 }(typeof globalThis !== 'undefined' ? globalThis : this, function mapNamesModule() {
   'use strict';
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
@@ -342,6 +345,7 @@
     let regions = true;
     let worldOf = null;
     let revision = null;
+    let ground = '';
     let zooms = null;
     let layer = null;
     let svg = null;
@@ -546,7 +550,37 @@
         && overlay.querySelector?.('.lore-marker[data-lore-category="capitals"], .lore-marker[data-lore-category="settlements"]'));
     }
 
-    function draw(body, zoom, plate, screenWidth, screen = null, setZoom = zoom) {
+    /* The face a name is lettered in. An ocean is lettered as the continent
+       maps letter a sea; water is lettered in an italic face, its capitals
+       included: a display face's capitals do not slope. */
+    function faceOf(label, choice, styles) {
+      const base = lettering.letteringFor?.(label.kind === 'ocean' ? { ...label, kind: 'sea' } : label, {}) || {};
+      const face = choice ? styles.lettering(base, choice) : base;
+      const family = face.italic && (!choice || choice.font === 'look') ? SERIF_ITALIC : face.family;
+      return { ...face, family: family || 'Georgia, serif', weight: face.weight || 500 };
+    }
+
+    /* The width a name runs to in its own face, in ems, at the size it is
+       read at (`size`, px): a face with optical sizes is wider when small. */
+    let pen;
+    const emWidths = new Map();
+    function emWidth(text, face, size) {
+      if (pen === undefined) pen = doc.createElement('canvas').getContext?.('2d') || null;
+      if (!pen) return 0;
+      const px = Math.max(1, Math.round(size));
+      const font = `${face.italic ? 'italic ' : ''}${face.weight} ${px}px ${face.family}`;
+      const key = `${font}|${text}`;
+      if (emWidths.has(key)) return emWidths.get(key);
+      pen.font = font;
+      const width = pen.measureText(String(text)).width / px;
+      // A face still loading is measured in its stand-in: not kept.
+      if (doc.fonts?.check?.(font) !== false) emWidths.set(key, width);
+      return width;
+    }
+
+    /* `sheet`: the lettering of a picture of the whole sheet (letterSheet),
+       which has no close view to keep to and its own names for its lines. */
+    function draw(body, zoom, plate, screenWidth, screen = null, setZoom = zoom, whole = false) {
       const frame = body.frame;
       const k = plate.width / screenWidth;
       const screenHeight = plate.height / k;
@@ -566,6 +600,8 @@
           const f = geometry.latLonToFraction?.(lat, lon) || { x: cellX / frame.width, y: cellY / frame.height };
           return [f.x * screenWidth, f.y * screenHeight];
         },
+        measure: (label, text, size) => size * (emWidth(text, faceOf(label, choice, styles), size)
+          + Number(label.style?.tracking_em || 0) * (Array.from(String(text)).length - 1)),
       };
       const dark = look();
       const sea = darkSea();
@@ -588,7 +624,7 @@
         .sort((a, b) => (a.priority - b.priority)
         || String(b.id).localeCompare(String(a.id)));
       const entries = [];
-      const close = Number(state.mapZoom) >= 4;
+      const close = !whole && Number(state.mapZoom) >= 4;
       const visible = close ? node('map-viewport')?.getBoundingClientRect?.() : null;
       for (const raw of labels) {
         const size = Number(raw.style?.size_px || 10);
@@ -627,9 +663,7 @@
       for (const { label, shape: set, moved } of declutter(entries, onMap, townMarks(screen))) {
         const shape = moved ? moved.shape : set;
         shape.width = shape.glyphs.reduce((sum, glyph) => sum + (glyph.advance || 0), 0);
-        // An ocean is lettered as the continent maps letter a sea.
-        const baseFace = lettering.letteringFor?.(label.kind === 'ocean' ? { ...label, kind: 'sea' } : label, {}) || {};
-        const face = choice ? styles.lettering(baseFace, choice) : baseFace;
+        const face = faceOf(label, choice, styles);
         const water = face.group === 'water';
         const open = sea && ON_WATER.has(label.kind);
         const ink = sheet ? (water ? sheet.seaInk : sheet.ink)
@@ -642,16 +676,17 @@
         // round it that smudges small type.
         const reach = sheet ? SHEET_HALO_PX : HALO_PX;
         const haloPx = Math.max(reach[0], Math.min(reach[1], shape.size * (paper?.width || 0.1)));
-        // Water is lettered in an italic face, its capitals included: a
-        // display face's capitals do not slope.
-        const family = face.italic && (!choice || choice.font === 'look') ? SERIF_ITALIC : face.family;
         const group = doc.createElementNS(SVG, 'g');
         group.setAttribute('class', `map-name is-${label.kind}`);
         group.dataset.name = label.id;
         group.dataset.kind = label.kind;
-        group.setAttribute('font-family', family || 'Georgia, serif');
+        group.setAttribute('font-family', face.family);
         group.setAttribute('font-size', dimension(shape.size));
-        group.setAttribute('font-weight', String(face.weight || 500));
+        // Drawn in the sheet's own small units, a letter is a fraction of its
+        // size on screen: the face's cut is chosen for the size it is read at,
+        // not the wide one of the smallest print.
+        group.style?.setProperty?.('font-variation-settings', `"opsz" ${Math.round(shape.size)}`);
+        group.setAttribute('font-weight', String(face.weight));
         if (face.italic) group.setAttribute('font-style', 'italic');
         group.setAttribute('fill', ink);
         group.setAttribute('stroke', halo);
@@ -717,7 +752,7 @@
           // The name set along a line through its letters' centres, in the
           // face's own spacing stretched to the width the placement kept
           // clear, so letters neither crowd nor gape as single glyphs did.
-          const pathId = `cvx-map-name-${drawnCount}`;
+          const pathId = `cvx-map-${whole ? 'sheet-' : ''}name-${drawnCount}`;
           const line = doc.createElementNS(SVG, 'path');
           line.id = pathId;
           // Oceans and seas arch gently across their water; the arch stays
@@ -745,6 +780,7 @@
         fragment.appendChild(group);
         kept.push({ id: label.id, kind: label.kind, text: label.text });
       }
+      if (whole) { svg.replaceChildren(fragment); return; }
       const camera = screen && `${screen.left},${screen.top},${screenWidth}`;
       if (nativeBacking && node('map-viewport')?.classList?.contains('is-close-zoom')
           && backingFrame && backingFrame !== camera && !state.isPanning && !state.zoomDrag) {
@@ -812,6 +848,42 @@
       }
     }
 
+    /* The names of the whole sheet as it reads at the fit, set out of sight
+       over the plate, for a picture of the map as shown: the picture is of
+       the whole world however far in the view is, and the workspace's panels
+       are not in it. Null while the map shows no names. */
+    async function letterSheet() {
+      if (!canShow() || !layer || layer.classList.contains('hidden') || !zooms) return null;
+      const image = node('active-map-img');
+      const plate = geometry.geoRectInLayout?.(image, currentGeoFrame());
+      if (!plate || !(plate.width > 0) || !(plate.height > 0)) return null;
+      const frame = { width: 2, height: 1 };
+      const setZoom = labelZoom(plate.width, frame, zooms);
+      const zoom = Math.max(setZoom, nameZoom(plate.width, frame, zooms));
+      const body = await names(zoom);
+      if (!layer?.isConnected) return null;
+      const sheet = doc.createElement('div');
+      sheet.className = 'map-name-layer';
+      sheet.setAttribute('aria-hidden', 'true');
+      Object.assign(sheet.style, { left: '0px', top: '0px', opacity: '0', pointerEvents: 'none',
+        width: `${plate.width}px`, height: `${plate.height}px` });
+      const drawing = doc.createElementNS(SVG, 'svg');
+      drawing.setAttribute('preserveAspectRatio', 'none');
+      drawing.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
+      Object.assign(drawing.style, { width: `${plate.width}px`, height: `${plate.height}px` });
+      sheet.appendChild(drawing);
+      layer.parentNode.appendChild(sheet);
+      const onScreen = svg;
+      svg = drawing;
+      try {
+        draw(body, zoom, plate, plate.width, null, setZoom, true);
+      } catch (error) {
+        sheet.remove();
+        throw error;
+      } finally { svg = onScreen; }
+      return { svg: drawing, remove: () => sheet.remove() };
+    }
+
     function schedule() {
       if (timer) clearTimer(timer);
       timer = setTimer(() => { timer = null; render(); }, SETTLE_MS);
@@ -826,6 +898,7 @@
 
     function reset() {
       worldOf = state.activeWorldId || null;
+      ground = groundShown();
       zoomsHeld.clear();
       nameReads.clear();
       revision = null;
@@ -836,8 +909,22 @@
       if (state.activeWorldId) schedule();
     }
 
+    /* Which save of the world the sheet on screen was drawn from. */
+    function groundShown() {
+      const source = node('active-map-img')?.getAttribute?.('src') || '';
+      return /[?&]world_revision=([^&]+)/.exec(source)?.[1] || '';
+    }
+
     function sync() {
       if (worldOf !== (state.activeWorldId || null)) { reset(); return; }
+      // The same world drawn again from new ground (a Sketch refined to
+      // Quick, a rebuild): names read for the old one sat out at sea.
+      const shown = groundShown();
+      if (shown && shown !== ground) {
+        const redrawn = Boolean(ground);
+        ground = shown;
+        if (redrawn) invalidateNames();
+      }
       updateControl();
       moved();
     }
@@ -917,7 +1004,7 @@
     }
 
     const controller = {
-      init, dispose, reset, sync, render, setEnabled, setHeights, setRegions,
+      init, dispose, reset, sync, render, letterSheet, setEnabled, setHeights, setRegions,
       isEnabled: () => enabled,
       showsHeights: () => heights,
       namesRegions: () => regions,

@@ -1220,6 +1220,19 @@ class Capture:
     digests: List[str]
     placed_order: Dict[str, List[Any]]
     kept_order: Dict[str, List[Any]]
+    #: What :func:`pack` worked out before the archive was in its place.
+    packed: Optional["Packed"] = None
+
+
+@dataclasses.dataclass
+class Packed:
+    """Where a :class:`Capture`'s arrays are kept, and the ones the archive
+    does not hold compressed already. It answers for the archive whose
+    ``index`` it was read against, and for no other."""
+    index: Dict[Tuple[Tuple[int, ...], str, str], str]
+    specs: List[Dict[str, Any]]
+    digests: Dict[str, str]
+    streams: Dict[str, bytes]
 
 
 def _array_digest(array: np.ndarray) -> str:
@@ -1485,11 +1498,25 @@ def remember_archive(path: str, arrays: Mapping[str, Any]) -> None:
     replaced since is read back as before; an archive whose reading would
     fail (an object member) is left to the reading.
     """
+    remember_index(path, archive_index(arrays))
+
+
+def remember_index(path: str, made) -> None:
+    """Hold what :func:`archive_index` made for the archive now at ``path``."""
     try:
         stat = os.stat(path)
         identity = (os.path.abspath(path), stat.st_ino, stat.st_size, stat.st_mtime_ns)
     except OSError:
         return
+    index, samples = made
+    if index:
+        _NPZ_INDEX[0] = (identity, index)
+        _NPZ_SAMPLES[0] = (identity, samples)
+
+
+def archive_index(arrays: Mapping[str, Any]) -> Tuple[dict, set]:
+    """An archive's index and samples (:func:`remember_archive`), taken from
+    its arrays; both empty for one whose reading would fail."""
     # A few members at a time: an archive's members may be made when read
     # (manifest._MadeWhenRead), and all of them at once were the archive
     # again in memory.
@@ -1506,15 +1533,13 @@ def remember_archive(path: str, arrays: Mapping[str, Any]) -> None:
     for name, value in arrays.items():
         member = np.asanyarray(value)
         if member.dtype.hasobject:
-            return
+            return {}, set()
         if member.size >= LIGHT_ELEMENTS:
             batch.append((name, member))
             if len(batch) >= 2 * DIGEST_WORKERS:
                 take(batch)
     take(batch)
-    if index:
-        _NPZ_INDEX[0] = (identity, index)
-        _NPZ_SAMPLES[0] = (identity, samples)
+    return index, samples
 
 
 def _read_npz_index(path: str, samples: Optional[set] = None) -> Dict[Tuple[Tuple[int, ...], str, str], str]:
@@ -1541,13 +1566,107 @@ def _read_npz_index(path: str, samples: Optional[set] = None) -> Dict[Tuple[Tupl
 COMPRESS_LEVEL = 1
 
 
+def _stored_digests(stored: Mapping[str, np.ndarray], digests: Mapping[str, str]) -> Dict[str, str]:
+    return {name: repr((stored[name].shape, stored[name].dtype.str, digest))
+            for name, digest in digests.items()}
+
+
+def _buffer_specs(buffers: List[np.ndarray], index, samples, *, signed: bool = False
+                  ) -> Tuple[List[Dict[str, Any]], Dict[str, np.ndarray]]:
+    """Where each array of a checkpoint is kept: the archive's member that
+    holds it exactly (``signed``: with the digest it is checked by when read,
+    for an archive written again by every rebuild that starts at the
+    peoples), or a member of its own. Returns the record and those members."""
+    candidates: Dict[Tuple[int, ...], List[str]] = {}
+    for (shape, dtype, _digest), _name in index.items():
+        candidates.setdefault(shape, [])
+        if dtype not in candidates[shape]:
+            candidates[shape].append(dtype)
+    specs: List[Dict[str, Any]] = []
+    stored: Dict[str, np.ndarray] = {}
+    for number, array in enumerate(buffers):
+        spec: Dict[str, Any] = {"dtype": array.dtype.str, "shape": list(array.shape)}
+        for dtype in candidates.get(array.shape, []):
+            target = np.dtype(dtype)
+            if target.kind != array.dtype.kind and not (target.kind == "f" and array.dtype.kind == "f"):
+                continue
+            if samples is not None and _sample_key(array, target) not in samples:
+                continue
+            converted = array.astype(target)
+            digest = _array_digest(converted)
+            name = index.get((array.shape, target.str, digest))
+            if name is not None and np.array_equal(converted.astype(array.dtype), array, equal_nan=True):
+                spec["archive"] = name
+                if signed:
+                    spec["digest"] = digest
+                break
+        if "archive" not in spec:
+            member = f"arrays/{number:04d}.npy"
+            stored[member] = _compact(np.ascontiguousarray(array))
+            spec["member"] = member
+        specs.append(spec)
+    return specs, stored
+
+
+def _kept_buffers(held: Capture, out_dir: str, *, signed: bool = False):
+    """:func:`_buffer_specs` against the saved archive, with the digests and
+    compressed members :func:`pack` made, or None and none.
+
+    The caller has just found the arrays to be the ones captured, so what
+    was made of them then is what would be made of them now."""
+    npz_path = os.path.join(out_dir, "world_data.npz")
+    index = _npz_index(npz_path) if os.path.isfile(npz_path) else {}
+    packed, held.packed = held.packed, None
+    if packed is not None and packed.index == index:
+        stored = {spec["member"]: _compact(np.ascontiguousarray(array))
+                  for spec, array in zip(packed.specs, held.buffers) if "member" in spec}
+        return packed.specs, stored, packed.digests, packed.streams
+    samples = _npz_samples(npz_path) if index else None
+    return *_buffer_specs(held.buffers, index, samples, signed=signed), None, {}
+
+
+#: The arrays :func:`pack` may keep compressed beside a build, raw.
+PACK_BYTES = 512 * 1024 ** 2
+
+
+def pack(held: Optional[Capture], made, *, signed: bool = False) -> None:
+    """Look a checkpoint's arrays up in the archive about to be saved
+    (``made``: its :func:`archive_index`) and compress the ones it does not
+    hold, before either is written.
+
+    The arrays are final when they are captured; the checkpoint itself waits
+    for the finished summary, and the author would wait for it to compress.
+    ``signed`` as :func:`_buffer_specs` takes it.
+    """
+    import zlib
+    if held is None or not made or not made[0]:
+        return
+    if sum(array.nbytes for array in held.buffers) > PACK_BYTES:
+        return
+    from .generation_performance import SidePool
+    index, samples = made
+    specs, stored = _buffer_specs(held.buffers, index, samples, signed=signed)
+
+    def stream(array):
+        payload = io.BytesIO()
+        np.save(payload, array, allow_pickle=False)
+        # The compressor zipfile makes for a member (_get_compressor).
+        press = zlib.compressobj(COMPRESS_LEVEL, zlib.DEFLATED, -15)
+        return press.compress(payload.getbuffer()) + press.flush()
+
+    with SidePool(max_workers=DIGEST_WORKERS, thread_name_prefix="checkpoint-pack") as pool:
+        streams = dict(zip(stored, pool.map(stream, stored.values())))
+    held.packed = Packed(index, specs, dict(zip(stored, _digests(list(stored.values())))), streams)
+
+
 def _zip_members(meta: Mapping[str, Any], state: bytes, stored: Mapping[str, np.ndarray],
-                 previous=None, stored_digests=None) -> bytes:
+                 previous=None, stored_digests=None, streams=None) -> bytes:
     """A checkpoint archive: its record, its state and its stored arrays.
 
     Byte for byte the archive writing them member by member makes, the
     members compressed side by side (world/manifest.write_deflated): a Full
     world's ground is 600 MB of arrays, about seven seconds on one core.
+    ``streams`` are members compressed already (:func:`pack`).
     """
     from .manifest import _Recorded, write_deflated
 
@@ -1574,8 +1693,10 @@ def _zip_members(meta: Mapping[str, Any], state: bytes, stored: Mapping[str, np.
 
     def members(archive):
         for name, data in payloads():
-            old_name = previous_members.get(digests.get(name))
-            compressed = _compressed_member(previous, old_name, len(data)) if old_name else None
+            compressed = (streams or {}).get(name)
+            old_name = previous_members.get(digests.get(name)) if compressed is None else None
+            if old_name:
+                compressed = _compressed_member(previous, old_name, len(data))
             fill = (_Recorded.verified(data, compressed) if compressed is not None
                     else lambda sink, data=data: sink.write(data))
             yield (lambda name=name, data=data: _open_member(archive, name, len(data)), fill)
@@ -1644,34 +1765,7 @@ def save(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, step=None, *
     ctx.saved_head = components
     if components is None:
         return reason
-    npz_path = os.path.join(out_dir, "world_data.npz")
-    index = _npz_index(npz_path) if os.path.isfile(npz_path) else {}
-    samples = _npz_samples(npz_path) if index else None
-    candidates: Dict[Tuple[int, ...], List[str]] = {}
-    for (shape, dtype, _digest), _name in index.items():
-        candidates.setdefault(shape, [])
-        if dtype not in candidates[shape]:
-            candidates[shape].append(dtype)
-    specs: List[Dict[str, Any]] = []
-    stored: Dict[str, np.ndarray] = {}
-    for number, array in enumerate(held.buffers):
-        spec: Dict[str, Any] = {"dtype": array.dtype.str, "shape": list(array.shape)}
-        for dtype in candidates.get(array.shape, []):
-            target = np.dtype(dtype)
-            if target.kind != array.dtype.kind and not (target.kind == "f" and array.dtype.kind == "f"):
-                continue
-            if samples is not None and _sample_key(array, target) not in samples:
-                continue
-            converted = array.astype(target)
-            name = index.get((array.shape, target.str, _array_digest(converted)))
-            if name is not None and np.array_equal(converted.astype(array.dtype), array, equal_nan=True):
-                spec["archive"] = name
-                break
-        if "archive" not in spec:
-            member = f"arrays/{number:04d}.npy"
-            stored[member] = _compact(np.ascontiguousarray(array))
-            spec["member"] = member
-        specs.append(spec)
+    specs, stored, digests, streams = _kept_buffers(held, out_dir)
     meta = {
         "schema_version": SCHEMA_VERSION,
         "key": _key(components),
@@ -1681,7 +1775,7 @@ def save(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, step=None, *
         "outputs": _output_stats(out_dir),
         "decided": decided,
     }
-    data = _zip_members(meta, held.state, stored)
+    data = _zip_members(meta, held.state, stored, streams=streams)
     secret = _secret(create=True)
     folder = cache_dir(out_dir)
     os.makedirs(folder, exist_ok=True)
@@ -2076,6 +2170,11 @@ CLIMATE_ONWARD_FIELDS = frozenset({
 #: only by the climate, so a change to it keeps the terrain too. Keyed in the
 #: climate component only when set, so every other world's key is as it was.
 REGION_WIND_FIELD = "region_wind"
+#: An author's own seasons (world/author_seasons.py): how much of the yearly
+#: temperature swing is kept and which part of the year is held. Read only
+#: from the climate onward, so a change keeps the terrain; keyed in the
+#: climate component only when set, so every other world's key is as it was.
+SEASON_FIELDS = {"season_strength": 1.0, "season_hold": "year"}
 #: Where a disc world's warm and cold rings fall (world/disc_shape.py
 #: ``climate_lat_deg``), with the globe's own belts as defaults: read only
 #: from the climate onward too (tests/test_climate_rebuild.py), so a built
@@ -2093,7 +2192,8 @@ def _terrain_config(cfg: Any) -> Dict[str, Any]:
     out = {key: value for key, value in omit_unused_ring_choices(dataclasses.asdict(cfg)).items()
            if key not in PUBLISH_ONLY_FIELDS and key not in CIVILISATION_FIELDS
            and key not in LOCATION_FIELDS and key not in CLIMATE_ONWARD_FIELDS and key not in WILDLIFE_FIELDS
-           and key not in DISC_RING_UNKEYED and key != REGION_WIND_FIELD}
+           and key not in DISC_RING_UNKEYED and key != REGION_WIND_FIELD
+           and key not in SEASON_FIELDS}
     out.update({key: default for key, default in DISC_RING_FIELDS.items() if key in out})
     # A two-sided disc's settings are keyed only when a world differs from
     # every other world's values (world/disc_faces.py).
@@ -2107,6 +2207,8 @@ def _climate_config(cfg: Any) -> Dict[str, Any]:
     out = {key: getattr(cfg, key) for key in sorted(CLIMATE_ONWARD_FIELDS)}
     if tuple(getattr(cfg, REGION_WIND_FIELD, ()) or ()):
         out[REGION_WIND_FIELD] = list(getattr(cfg, REGION_WIND_FIELD))
+    out.update({key: getattr(cfg, key) for key, default in SEASON_FIELDS.items()
+                if getattr(cfg, key, default) != default})
     out.update({key: getattr(cfg, key) for key, default in DISC_RING_FIELDS.items()
                 if getattr(cfg, key, default) != default})
     signatures = signature_envelopes(cfg)
@@ -2315,37 +2417,7 @@ def save_terrain(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, *,
     ctx.saved_ground = components
     if components is None:
         return reason
-    npz_path = os.path.join(out_dir, "world_data.npz")
-    index = _npz_index(npz_path) if os.path.isfile(npz_path) else {}
-    samples = _npz_samples(npz_path) if index else None
-    candidates: Dict[Tuple[int, ...], List[str]] = {}
-    for (shape, dtype, _digest), _name in index.items():
-        candidates.setdefault(shape, [])
-        if dtype not in candidates[shape]:
-            candidates[shape].append(dtype)
-    specs: List[Dict[str, Any]] = []
-    stored: Dict[str, np.ndarray] = {}
-    for number, array in enumerate(held.buffers):
-        spec: Dict[str, Any] = {"dtype": array.dtype.str, "shape": list(array.shape)}
-        for dtype in candidates.get(array.shape, []):
-            target = np.dtype(dtype)
-            if target.kind != array.dtype.kind and not (target.kind == "f" and array.dtype.kind == "f"):
-                continue
-            if samples is not None and _sample_key(array, target) not in samples:
-                continue
-            converted = array.astype(target)
-            digest = _array_digest(converted)
-            name = index.get((array.shape, target.str, digest))
-            if name is not None and np.array_equal(converted.astype(array.dtype), array, equal_nan=True):
-                # The archive is written again by every rebuild that starts at
-                # the peoples, so the member is checked when read, not trusted.
-                spec["archive"], spec["digest"] = name, digest
-                break
-        if "archive" not in spec:
-            member = f"arrays/{number:04d}.npy"
-            stored[member] = _compact(np.ascontiguousarray(array))
-            spec["member"] = member
-        specs.append(spec)
+    specs, stored, digests, streams = _kept_buffers(held, out_dir, signed=True)
     meta = {
         "schema_version": SCHEMA_VERSION,
         "key": _key(components),
@@ -2360,11 +2432,11 @@ def save_terrain(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, *,
     }
     # Sign the exact, compacted member inputs alongside the stored bytes.
     # The next accepted local edit can copy their verified deflate streams.
-    digests = dict(zip(stored, _digests(list(stored.values()))))
+    if digests is None:
+        digests = dict(zip(stored, _digests(list(stored.values()))))
     meta["stored_codec"] = [np.__version__, COMPRESS_LEVEL]
-    meta["stored_digests"] = {name: repr((stored[name].shape, stored[name].dtype.str, digest))
-                              for name, digest in digests.items()}
-    data = _zip_members(meta, held.state, stored, previous, meta["stored_digests"])
+    meta["stored_digests"] = _stored_digests(stored, digests)
+    data = _zip_members(meta, held.state, stored, previous, meta["stored_digests"], streams=streams)
     secret = _secret(create=True)
     os.makedirs(folder, exist_ok=True)
     for name, payload in ((TERRAIN_DATA_NAME, data),
@@ -2389,7 +2461,7 @@ def save_both(ctx: SimpleNamespace, sim: SimpleNamespace, simulation: Optional[C
     from .generation_performance import current_limit
     previous = None
     if (terrain is not None and current_limit() > 1
-            and getattr(ctx, "local_influence", None) is not None):
+            and getattr(ctx, "local_influence", None) is not None and terrain.packed is None):
         previous, _ = _read(out_dir, TERRAIN_DATA_NAME, TERRAIN_SIGNATURE_NAME)
 
     def save_ground():
@@ -2431,7 +2503,7 @@ def save_both(ctx: SimpleNamespace, sim: SimpleNamespace, simulation: Optional[C
                 previous.close()
             reason = f"{type(exc).__name__}: {exc}"
             return reason, reason
-        from .generation_performance import SidePool
+        from concurrent.futures import ThreadPoolExecutor
         from .generation_performance import worker_limit
         limit = current_limit()
 
@@ -2440,7 +2512,10 @@ def save_both(ctx: SimpleNamespace, sim: SimpleNamespace, simulation: Optional[C
             with worker_limit(limit):
                 return guarded(job)
 
-        with SidePool(max_workers=2, thread_name_prefix="checkpoint-save") as pool:
+        # The writers wait on the hashing and compressing they hand out, which
+        # take the build's side slots: in slots of their own, they did all of
+        # it themselves, one member after another.
+        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="checkpoint-save") as pool:
             futures = {name: pool.submit(scoped, job) for name, job in jobs.items()}
             done = {name: future.result() for name, future in futures.items()}
     return done.get("simulation"), done.get("terrain")
@@ -2523,7 +2598,7 @@ def would_resume_climate(world_dir: str, settings: Mapping[str, Any]) -> Tuple[b
     """
     from .override import get_world_overrides
     if any(key not in CLIMATE_ONWARD_FIELDS and key not in DISC_RING_FIELDS and key not in WILDLIFE_FIELDS
-           and key != REGION_WIND_FIELD for key in settings or {}):
+           and key != REGION_WIND_FIELD and key not in SEASON_FIELDS for key in settings or {}):
         return False, "a setting the terrain reads would change"
     if not os.path.isfile(os.path.join(cache_dir(world_dir), TERRAIN_DATA_NAME)):
         return False, "there is no saved ground"

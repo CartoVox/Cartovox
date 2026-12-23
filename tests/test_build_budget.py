@@ -67,7 +67,7 @@ def test_mac_performance_cores_and_settings(monkeypatch):
 
 def test_linux_hybrid_affinity_and_siblings(monkeypatch):
     monkeypatch.setattr(gp.os, "sched_getaffinity", lambda _: {0, 1, 2, 3, 5}, raising=False)
-    monkeypatch.setattr(gp.Path, "read_text", lambda path:
+    monkeypatch.setattr(gp.Path, "read_text", lambda path, **_kwargs:
                         "0-3" if path.name == "cpus" else
                         "0,2" if path.parts[-3] in ("cpu0", "cpu2") else "1,3")
     assert gp._linux_cores() == 2

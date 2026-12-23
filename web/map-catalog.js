@@ -292,6 +292,7 @@
       let initialized = false;
       let displayVersion = 0;
       let pictureListeners = null;
+      let drawFailure = null;
       let catalogVersion = 0;
       // The world whose home view (the author's own imported picture, when
       // they chose to keep it as the map) has already been opened once; after
@@ -1793,11 +1794,11 @@
           setMapFiltering(image, false);
           let reason = t('The map file could not be reached. Restart CartoVox if needed, then select this layer again.');
           if (elements.activeMapViewDescription) elements.activeMapViewDescription.textContent = reason;
-          if ((view.dynamic || view.render_state === 'deferred') && request) {
+          if (request) {
             try {
               const response = await request(shownUrl);
               if (!response.ok) {
-                const result = JSON.parse(await response.text());
+                const result = await response.json();
                 if (typeof result.error === 'string') reason = result.error;
               }
             } catch (_error) { /* The connection failure message remains readable. */ }
@@ -1808,13 +1809,17 @@
           // The description sits in the folded map library, so a map that
           // failed left only a blank sheet (a tester's Languages and Faiths
           // maps): the failure and its reason are said where the author is.
-          context.announce?.('failed', t('The map could not be drawn'), `${t(view.title)}: ${reason}`);
+          drawFailure?.remove?.();
+          drawFailure = context.announce?.('failed', t('The map could not be drawn'), `${t(view.title)}: ${reason}`);
         }, listening);
         image.addEventListener('load', () => {
           if (displayTicket !== displayVersion || state.activeWorldId !== worldId
               || state.activeLayer !== view.id
               || image.getAttribute('src') !== shownUrl) return;
           setMapFiltering(image, false);
+          // A map that is drawn after all takes its failure off the screen.
+          drawFailure?.remove?.();
+          drawFailure = null;
           loadingCamera = null;
           // A gesture made while this image loads is a newer camera choice.
           if (keepCamera && state.mapZoom === retainedPosition.zoom

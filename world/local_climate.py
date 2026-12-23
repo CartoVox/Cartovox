@@ -247,6 +247,135 @@ class SavedSolve:
         self.inputs.cancel()
 
 
+#: What :func:`solve` lays on the saved climate from a window's air.
+_SEASON_AIR = ("precip_raw", "temperature", "pressure", "wind_u", "wind_v")
+_YEAR_AIR = ("temp_annual", "temp_warmest", "temp_coldest", "ocean_evaporation_mm",
+             "land_evapotranspiration_mm", "ice_fraction", "ice_thickness_m")
+
+#: The saved climate a process of its own holds between its two calls.
+_HELD: list = []
+
+
+def _hold(world: bytes) -> None:
+    """Keep the saved climate in this process, with its window's soil years."""
+    import pickle
+    from .ground_products import unpacked_grid
+    grid, cfg, clim, land, footprint = pickle.loads(world)
+    grid = unpacked_grid(grid)
+    _HELD[:] = [grid, cfg, clim, land, footprint, _prepare(grid, cfg, clim, land, footprint)]
+
+
+def _let_go() -> None:
+    _HELD.clear()
+
+
+def _solve_held(elev, land, narrow: bool, cores: int, world: Optional[bytes] = None) -> Tuple[Any, ...]:
+    """The window's air over ``elev``, on the held climate (or ``world``,
+    :func:`_hold`'s) and the saved coast, or the edited world's ``land``.
+    ``narrow`` drives it from the strip round the window (climate_strip).
+    Only the cells of the window's reach come back."""
+    from . import climate_strip
+    from .climate import Climate
+    from .generation_performance import lent_cores
+    with lent_cores(cores):
+        if world is not None:
+            _hold(world)
+        grid, cfg, clim, saved_land, footprint, prepared = _HELD
+        window, inside, boundary, soil_reach, evaporation = prepared
+        strip = climate_strip.strip_around(grid, cfg, clim, window) if narrow else None
+        if land is not None and not np.array_equal(land[soil_reach], saved_land[soil_reach]):
+            from .soil_water import climate_evaporation
+            evaporation = climate_evaporation(grid, cfg, clim, land, precip_scale=boundary.precip_scale,
+                                              within=soil_reach)
+        land = saved_land if land is None else land
+        if strip is not None:
+            air = climate_strip.run(strip, cfg, clim, elev, land, boundary, evaporation)
+        else:
+            air = Climate(grid, cfg, elev, land, orbital_state=clim.orbital_state).run(
+                window=window, boundary=boundary, land_evaporation=evaporation)
+    reach = footprint & inside
+
+    def cells(value):
+        return None if value is None else np.asarray(value)[reach]
+    return (window, inside, float(boundary.precip_scale), soil_reach,
+            int(strip[0].grid.w) if strip is not None else None,
+            {name: {key: cells(season[key]) for key in _SEASON_AIR} for name, season in air.seasons.items()},
+            {name: cells(getattr(air, name, None)) for name in _YEAR_AIR})
+
+
+class ReaderSolve:
+    """The window's two solves in a local rebuild's readers
+    (world/publication_readers.py): the saved ground's at once, as
+    :class:`SavedSolve` starts it, and the edited ground's when it is known,
+    neither taking turns with the build under the interpreter lock.
+
+    :func:`solve` finds here the air each was asked for, or solves the pair
+    itself when a reader was lost.
+    """
+
+    def __init__(self, readers, grid, cfg, clim, old_elev, old_land, footprint):
+        import pickle
+        from types import SimpleNamespace
+        from .generation_performance import build_cores
+        from .ground_products import packed_grid
+        self.grid, self.cfg, self.clim = grid, cfg, clim
+        self.elev = old_elev
+        self.land = np.array(old_land, dtype=bool, copy=True)
+        self.footprint = np.array(footprint, dtype=bool, copy=True)
+        self.readers = readers
+        # The build itself runs on one core or two meanwhile.
+        self.cores = max(1, build_cores() // 2)
+        world = pickle.dumps((packed_grid(grid), cfg, SimpleNamespace(**vars(clim)), self.land, self.footprint),
+                             protocol=pickle.HIGHEST_PROTOCOL)
+        self._saved = readers.submit("ground", "local_climate", "_solve_held", None,
+                                     old_elev, None, True, self.cores, world)
+        readers.submit("goods", "local_climate", "_hold", None, world)
+
+        self._spent = False
+
+    def answers(self, *question) -> bool:
+        # The lanes let the climate go after one pair.
+        return not self._spent and SavedSolve.answers(self, *question)
+
+    def drop(self) -> None:
+        """Not wanted, or done: each lane lets the climate go after its call."""
+        self._spent = True
+        for lane in ("ground", "goods"):
+            self.readers.submit(lane, "local_climate", "_let_go", None)
+
+    def both(self, new_elev, new_land):
+        """The airs of the saved and the edited ground, or None when they
+        must be solved here. ``new_land`` is the edited coast when it moved:
+        neither is then driven from the strip."""
+        from .publication_readers import result_or
+
+        def ask(lane, elev, land):
+            return self.readers.submit(lane, "local_climate", "_solve_held", None,
+                                       elev, land, new_land is None, self.cores)
+        new = ask("goods", new_elev, new_land)
+        old = self._saved if new_land is None else ask("ground", self.elev, None)
+        self.drop()
+        old, new = result_or(old, lambda: None), result_or(new, lambda: None)
+        return None if old is None or new is None else (old, new)
+
+
+def _on_map(air, reach: np.ndarray):
+    """A window's air from a reader, laid back on the world's grid; what lies
+    outside its reach is never read."""
+    from types import SimpleNamespace
+    seasons, year = air
+
+    def full(cells):
+        if cells is None:
+            return None
+        out = np.zeros(reach.shape, dtype=cells.dtype)
+        out[reach] = cells
+        return out
+    return SimpleNamespace(seasons={name: {key: full(cells) for key, cells in season.items()}
+                                    for name, season in seasons.items()},
+                           **{name: full(cells) for name, cells in year.items()})
+
+
 def _prepare(grid, cfg, clim, land, footprint):
     from .soil_water import climate_evaporation
     window, inside, boundary, soil_reach = _window(grid, cfg, clim, footprint)
@@ -267,50 +396,36 @@ def _saved_run(grid, cfg, clim, old_elev, old_land, inputs):
 
 
 def solve_saved_ahead(grid, cfg, clim, old_elev: np.ndarray, old_land: np.ndarray,
-                      footprint: np.ndarray) -> Optional[SavedSolve]:
+                      footprint: np.ndarray, readers=None):
     """The saved ground's window solve started on a worker thread, when the
     two solves would run side by side anyway (memory allows); else None."""
     from .generation_performance import workers_for
     if not np.any(footprint) or workers_for(cfg) <= 1:
         return None
+    if readers is not None and readers.count > 1:
+        import pickle
+        from .stage_checkpoint import CheckpointMiss
+        try:
+            return ReaderSolve(readers, grid, cfg, clim, old_elev, old_land, footprint)
+        except (pickle.PicklingError, TypeError, AttributeError, CheckpointMiss):
+            pass  # a climate that cannot be handed over is solved here
     return SavedSolve(grid, cfg, clim, old_elev, old_land, footprint)
 
 
-def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
-          land: np.ndarray, footprint: np.ndarray, *, step=None,
-          old_land: Optional[np.ndarray] = None,
-          ahead: Optional[SavedSolve] = None) -> Tuple[Any, Dict[str, Any]]:
-    """The saved climate with the edit's climate footprint solved again.
-
-    ``clim`` is the saved climate (read back from the saved ground) and is not
-    changed; the result is a copy holding the new fields. ``land`` is the
-    edited world's; ``old_land``, when given, the saved world's, which the
-    saved ground is solved on (a local rebuild that drowned a valley again
-    moved the coast). ``ahead``, the saved ground's solve already started
-    (:func:`solve_saved_ahead`), is taken when it answers the same question.
-    Raises ``ValueError`` when the saved climate cannot be a window's boundary.
-    """
+def _solve_pair(grid, cfg, clim, old_elev, new_elev, lands, footprint, *, moved: bool,
+                ahead: Optional[SavedSolve]):
+    """Both solves of :func:`solve` in this process."""
     from .climate import Climate
     from . import climate_strip
-    from .moisture_transport import exchange_mix
-    started = time.perf_counter()
-    # The land evaporates what the saved world's soil did, season by season,
-    # as the full rebuild's final solve evaporates its first solve's soil.
     from .soil_water import climate_evaporation
-    lands = {"old": land if old_land is None else np.asarray(old_land, dtype=bool),
-             "new": land}
-    if ahead is not None and (old_land is not None or not ahead.answers(
-            grid, cfg, clim, old_elev, lands["old"], footprint)):
-        ahead.drop()
-        ahead = None
     prepared = (ahead.inputs.result() if ahead is not None
-                else _prepare(grid, cfg, clim, land, footprint))
+                else _prepare(grid, cfg, clim, lands["new"], footprint))
     window, inside, boundary, soil_reach, new_soil = prepared
-    strip = climate_strip.strip_around(grid, cfg, clim, window) if old_land is None else None
+    strip = climate_strip.strip_around(grid, cfg, clim, window) if not moved else None
     # A moving coast invalidates the speculative strip. Only a change
     # inside the actual soil halo needs a second pair of soil years.
     evaporation = {"new": new_soil, "old": new_soil}
-    if old_land is not None and not np.array_equal(
+    if moved and not np.array_equal(
             lands["old"][soil_reach], lands["new"][soil_reach]):
         evaporation["old"] = climate_evaporation(
             grid, cfg, clim, lands["old"], precip_scale=boundary.precip_scale, within=soil_reach)
@@ -341,6 +456,49 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
                                                      (old_elev, new_elev))))
     else:
         runs = {"old": run("old", old_elev), "new": run("new", new_elev)}
+    return (window, inside, float(boundary.precip_scale), soil_reach,
+            int(strip[0].grid.w) if strip is not None else None, runs)
+
+
+def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
+          land: np.ndarray, footprint: np.ndarray, *, step=None,
+          old_land: Optional[np.ndarray] = None,
+          ahead: Optional[SavedSolve] = None) -> Tuple[Any, Dict[str, Any]]:
+    """The saved climate with the edit's climate footprint solved again.
+
+    ``clim`` is the saved climate (read back from the saved ground) and is not
+    changed; the result is a copy holding the new fields. ``land`` is the
+    edited world's; ``old_land``, when given, the saved world's, which the
+    saved ground is solved on (a local rebuild that drowned a valley again
+    moved the coast). ``ahead``, the saved ground's solve already started
+    (:func:`solve_saved_ahead`), is taken when it answers the same question.
+    Raises ``ValueError`` when the saved climate cannot be a window's boundary.
+    """
+    from .moisture_transport import exchange_mix
+    started = time.perf_counter()
+    # The land evaporates what the saved world's soil did, season by season,
+    # as the full rebuild's final solve evaporates its first solve's soil.
+    lands = {"old": land if old_land is None else np.asarray(old_land, dtype=bool),
+             "new": land}
+    airs = None
+    if isinstance(ahead, ReaderSolve):
+        if ahead.answers(grid, cfg, clim, old_elev, lands["old"], footprint):
+            airs = ahead.both(new_elev, None if old_land is None else lands["new"])
+        else:
+            ahead.drop()
+        ahead = None
+    if ahead is not None and (old_land is not None or not ahead.answers(
+            grid, cfg, clim, old_elev, lands["old"], footprint)):
+        ahead.drop()
+        ahead = None
+    if airs is not None:
+        (window, inside, scale, soil_reach, columns, *saved_air), (*_, seasons, year) = airs
+        runs = {"old": _on_map(saved_air, footprint & inside),
+                "new": _on_map((seasons, year), footprint & inside)}
+    else:
+        window, inside, scale, soil_reach, columns, runs = _solve_pair(
+            grid, cfg, clim, old_elev, new_elev, lands, footprint, moved=old_land is not None,
+            ahead=ahead)
     reach = footprint & inside
     taper = _inner_taper(reach, FOOTPRINT_TAPER_CELLS)
     old, new = runs["old"], runs["new"]
@@ -374,7 +532,6 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
 
     out = copy.copy(clim)
     out.seasons = {name: copy.copy(season) for name, season in clim.seasons.items()}
-    scale = float(boundary.precip_scale)
     strength, offsets = RAIN_MIXING
 
     def splice(saved, values, mask):
@@ -472,8 +629,8 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
                    "rain sources and evaporation (change factor)"],
         "seconds": round(seconds, 2),
     }
-    if strip is not None:
-        record["atmosphere_columns"] = int(strip[0].grid.w)
+    if columns is not None:
+        record["atmosphere_columns"] = columns
     report(step, record)
     return out, record
 

@@ -63,7 +63,13 @@ from .route_kinds import RAIL_KINDS, ROAD_KINDS, ROAD_RANKS  # noqa: E402
 #: comfortably and scored as a realm that had not.
 REALM_COVERAGE_SHARE = 0.5
 
-MAX_RIVERS = 240
+#: One limit for every river an author brings, whichever way: drawn on the
+#: canvas, in a GeoJSON, Azgaar or Merak file, or read off a picture or a
+#: river guide. A detailed map has thousands; only a scan far noisier than any
+#: drawing reaches this.
+MAX_RIVERS = 20000
+#: Springs and inflows placed on the canvas, each solved on its own.
+MAX_SOURCES = 240
 MAX_RIVER_POINTS = 500
 MAX_LABELS = 600
 MAX_LABEL_CHARS = 80
@@ -96,7 +102,7 @@ def _decimate(points: List[Any], limit: int) -> List[Any]:
 
 def normalise_rivers(raw: Any, limit: int = MAX_RIVERS) -> List[Dict[str, Any]]:
     """Bounded, finite `{"points": [[lon, lat], ...]}` rows, source first;
-    at most ``limit`` of them (a river guide carries more than a drawing)."""
+    at most ``limit`` of them."""
     rivers: List[Dict[str, Any]] = []
     if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
         return rivers
@@ -310,7 +316,7 @@ def evaluate_from_recipe(world_dir: str, hydrology: Any, *,
     return evaluate(rivers, channel)
 
 
-def normalise_sources(raw: Any, limit: int = MAX_RIVERS) -> List[Dict[str, Any]]:
+def normalise_sources(raw: Any, limit: int = MAX_SOURCES) -> List[Dict[str, Any]]:
     """Normalise river sources placed on the Draw canvas (RV3)."""
     from .river_sources import KINDS, REGIMES
     if not isinstance(raw, list):
@@ -570,28 +576,32 @@ def _unwrap(points: Sequence[Sequence[float]]) -> List[List[float]]:
 def polygon_mask(points: Sequence[Sequence[float]], width: int,
                  height: int) -> np.ndarray:
     """Grid cells inside a longitude/latitude polygon, wrapped in longitude."""
-    mask = np.zeros((height, width), dtype=bool)
+    mask = np.zeros(height * width, dtype=bool)
+    mask[polygon_cells(points, width, height)] = True
+    return mask.reshape(height, width)
+
+
+def polygon_cells(points: Sequence[Sequence[float]], width: int, height: int) -> np.ndarray:
+    """:func:`polygon_mask`'s cells as flat indices, without a grid of them:
+    what a map of thousands of small lakes asks for once a lake."""
     ring = _unwrap(points)
     if len(ring) < 3:
-        return mask
+        return np.empty(0, dtype=np.int64)
     xs = np.array([(lon + 180.0) / 360.0 * width for lon, _lat in ring])
     ys = np.array([(90.0 - lat) / 180.0 * height for _lon, lat in ring])
-    rows = np.arange(height) + 0.5
-    for row_index, y in enumerate(rows):
-        crossings = []
-        for index in range(len(ring)):
-            x0, y0 = xs[index], ys[index]
-            x1, y1 = xs[(index + 1) % len(ring)], ys[(index + 1) % len(ring)]
-            if (y0 > y) == (y1 > y):
-                continue
-            crossings.append(x0 + (y - y0) * (x1 - x0) / (y1 - y0))
-        crossings.sort()
+    x_next, y_next = np.roll(xs, -1), np.roll(ys, -1)
+    cells = []
+    for row_index in range(max(0, math.floor(ys.min()) - 1), min(height, math.ceil(ys.max()) + 1)):
+        y = row_index + 0.5
+        sides = np.flatnonzero((ys > y) != (y_next > y))
+        x0, y0 = xs[sides], ys[sides]
+        crossings = np.sort(x0 + (y - y0) * (x_next[sides] - x0) / (y_next[sides] - y0)).tolist()
         for start, end in zip(crossings[0::2], crossings[1::2]):
             first = int(math.floor(start + 0.5))
-            last = int(math.floor(end - 0.5))
-            for column in range(first, last + 1):
-                mask[row_index, column % width] = True
-    return mask
+            last = min(int(math.floor(end - 0.5)), first + width - 1)
+            if last >= first:
+                cells.append(row_index * width + np.arange(first, last + 1) % width)
+    return np.concatenate(cells) if cells else np.empty(0, dtype=np.int64)
 
 
 def polygon_centroid(points: Sequence[Sequence[float]]) -> tuple[float, float]:

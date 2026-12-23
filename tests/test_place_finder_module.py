@@ -122,3 +122,20 @@ def test_catalogue_arrival_keeps_text_entered_during_the_debounce():
       assert.match(node('finder-results').innerHTML,/Burnawold/);
       assert.doesNotMatch(node('finder-results').innerHTML,/Eastmere/);
     ''')
+
+
+def test_the_match_count_reads_like_the_counts_beside_it():
+    """A new world's finder said "2,357 named places" and "2357 matches";
+    one match read "1 matches"."""
+    run('''
+      const places=Array.from({length:2357},(_,i)=>({id:`cities:C${i}`,name:i?'Town':'Harbour',kind:'cities',
+        kind_label:'Settlement',lat:0,lon:0,facts:{},sources:{}}));
+      let entries=places;
+      request=async url=>ok(url.endsWith('place-finder') ? {...empty,entries} : {version:1,revision:0,shortlists:[]});
+      await controller.open();
+      assert.equal(node('finder-count').textContent,'2,357 matches');
+      node('finder-close').listeners.get('click')();
+      entries=places.slice(0,1);state.activeWorldId='two';
+      await controller.open();
+      assert.equal(node('finder-count').textContent,'1 match');
+    ''')

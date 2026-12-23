@@ -74,10 +74,13 @@
 }
 
 @layer workspaces {
+  /* The players' view is the players' screen: the way back to a guide waits
+     with the rest of the shell (its Back button lay over the strip's words). */
+  body.campaign-player-presenting .guide-return-strip { display: none; }
   /* Studio tabs set height 100% in this layer, so the return strip has to
      shorten the active tab here or the map dock is clipped at 960×640. */
-  body.has-make-guide-return #app #main-content > .tab-view.active,
-  body.has-review-return #app #main-content > .tab-view.active {
+  body.has-make-guide-return:not(.campaign-player-presenting) #app #main-content > .tab-view.active,
+  body.has-review-return:not(.campaign-player-presenting) #app #main-content > .tab-view.active {
     height: calc(100% - var(--guide-return-h, 48px));
     margin-top: var(--guide-return-h, 48px);
   }

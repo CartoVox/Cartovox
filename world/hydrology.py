@@ -1062,6 +1062,11 @@ class Hydrology:
                 # Observations establish the bed even when the seasonal
                 # water balance leaves a reach dry (intermittent regime).
                 ephemeral = ephemeral | surveyed.channels
+            drawn = getattr(self, "author_channels", None)
+            if drawn is not None:
+                # So does an author's map: a river they drew over a desert
+                # is a dry bed there, not a gap in it.
+                ephemeral = ephemeral | drawn
             active_channel = perennial | seasonal | ephemeral
             is_river = base_channel & active_channel
             self.channel_regime_id = np.zeros((h, w), dtype=np.int8)
@@ -1524,6 +1529,14 @@ class Hydrology:
             return
         reaches, links = self._segment_channels(is_river, downstream, inflow)
         self._mark_distributaries(reaches)
+        drawn = getattr(self, "author_channels", None)
+        if drawn is not None:
+            # A map draws the author's own rivers sooner than the world's
+            # (world/river_display.py ``AUTHOR_CLOSER``).
+            drawn = np.asarray(drawn, dtype=bool).reshape(-1)
+            for reach in reaches:
+                if drawn[np.asarray(reach["path"], dtype=np.int64)].mean() >= .5:
+                    reach["authored"] = True
         self.river_reaches = reaches
         self.lake_reach_links = links
         if getattr(self, 'sealed_runoff_schema', None) == 1:
@@ -2270,7 +2283,12 @@ class Hydrology:
             # (world/river_inclusion.carve_valleys).
             from .river_inclusion import carve_valleys
             before = self.elev
-            self.elev = carve_valleys(self.g, self.elev, self.land, lines)
+            # Not on heights the author gave: their rivers lie in their own
+            # valleys already (world/river_guide.shape_ground).
+            kept = getattr(self, "line_ground_kept", None)
+            self.elev = carve_valleys(self.g, self.elev, self.land,
+                                      lines if kept is None else np.asarray(lines, bool) & ~kept,
+                                      downstream=getattr(self, "line_downstream", None))
         self.erosion_flow_model_version = MODEL_VERSION
         if self.terrain_protection is not None:
             self.terrain_protection.restore(self.elev)

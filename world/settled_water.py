@@ -115,18 +115,20 @@ def solve_with_author_constraints(hydrology, geometry, forcing, receiver=None, s
     counts = dict(getattr(hydrology, "lake_exclusion_counts", {}) or {})
     reasons: dict[int, str] = {}
     width = geometry.land.shape[1]
+    any_sealed = bool(sealed.any())
+    rounds: dict = {}  # what every solve below shares: one forcing and one routing
     for _ in range(len(geometry.hierarchy.nodes) + 1):
         result = solve_equilibrium(geometry, forcing, pass_through=pass_through, receiver=receiver,
                                    spill_targets=spill_targets, memo=memo, prefer=prefer,
                                    level_targets=level_targets, exits=exits, fills=fills,
-                                   fill_beside=fill_beside, held_levels=held_levels,
+                                   fill_beside=fill_beside, held_levels=held_levels, rounds=rounds,
                                    group_readings=getattr(hydrology, "local_lake_readings", None),
                                    routing_readings=getattr(hydrology, "local_annual_routing", None))
         if level_targets and _spills_round(result):
             result = solve_equilibrium(geometry, forcing, pass_through=pass_through, receiver=receiver,
                                        spill_targets=spill_targets, memo=memo, prefer=prefer,
                                        exits=exits, fills=fills, fill_beside=fill_beside,
-                                       held_levels=held_levels,
+                                       held_levels=held_levels, rounds=rounds,
                                        group_readings=getattr(hydrology, "local_lake_readings", None),
                                        routing_readings=getattr(hydrology, "local_annual_routing", None))
         hits = set()
@@ -135,7 +137,7 @@ def solve_with_author_constraints(hydrology, geometry, forcing, receiver=None, s
                 continue
             boundary = anchors if pool.authored_level else constrained
             covered = pool.cells[boundary[pool.cells]]
-            if not covered.size and not (sealed.any() and _built_hollow(pool, sealed, geometry.areas)):
+            if not covered.size and not (any_sealed and _built_hollow(pool, sealed, geometry.areas)):
                 continue
             removed = pool.cells[anchors[pool.cells]]
             reason = ("lake removal" if removed.size else
@@ -937,6 +939,7 @@ def _settle(hydrology, paved, *, footprint=None):
         g, ground, water_land, sealed=paved,
         channel_inclusion=None if inclusion is None else np.asarray(inclusion, dtype=bool) & water_land,
         channel_receivers=getattr(hydrology, "observed_downstream", None),
+        line_downstream=getattr(hydrology, "line_downstream", None),
         distributaries=getattr(hydrology, "delta_routing", None),
         swing_seed=int(getattr(cfg, "seed", 0)))
     sources = (hydrology if not (flooded.any() or raised.any())

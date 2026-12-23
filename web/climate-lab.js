@@ -462,8 +462,10 @@
          changes, and this world's rules when its fields are open. A
          compared setting is a preview with its own apply, not a change. */
       function climatePending() {
+        // One choice of seasons is a strength and what it is held at.
         return Object.keys(adjust?.changes?.() || {})
-          .filter(name => !name.endsWith('_km')).length;
+          .filter((name, _at, names) => !name.endsWith('_km')
+            && !(name === 'season_hold' && names.includes('season_strength'))).length;
       }
       function rulesPending() {
         return rules?.pending?.() || 0;

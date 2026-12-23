@@ -120,3 +120,23 @@ def test_the_game_master_combat_step_hears_initiative_rolled_on_the_tabletop(atl
     gm.get_by_role('button', name='Turns & dice', exact=True).click()
     gm.locator('#tabletop-initiative-rest').click()
     expect(card).to_have_attribute('data-step', 'sheet')
+
+
+def test_the_first_step_leads_back_from_region_world(atlas_page):
+    # Show me opened Create as it was left, on Region world: the box the step
+    # names is not on that page, and nothing was outlined.
+    page = atlas_page.page
+    page.evaluate("switchTab('explorer')")
+    page.get_by_role('button', name='A region as its own world').click()
+    region = page.locator('.create-route-segment[data-create-segment="region"]')
+    expect(region).to_have_attribute('aria-pressed', 'true')
+    page.locator('.header-actions [data-open-manual]').click()
+    page.locator('#manual-modal [data-start-tutorial="first-world"]').click()
+    card = page.locator('#guided-tutorial')
+    card.locator('#guided-tutorial-show').click()
+    expect(card.locator('#guided-tutorial-status')).to_have_text('Choose Generate at the top of Create.')
+    generate = page.locator('.create-route-segment[data-create-segment="generate"].tutorial-target')
+    expect(generate).to_be_visible()
+    generate.click()
+    expect(page.locator(':is(#brief-thesis, #create-start-choices, #create-start-choices *).tutorial-target')).to_be_visible()
+    expect(card).to_have_attribute('data-step', 'describe')

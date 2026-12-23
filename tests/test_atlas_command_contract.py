@@ -573,3 +573,18 @@ def test_map_commands_follow_the_same_buttons_even_from_old_menu_ids(palette):
     }""")
     assert len(out['names']) >= 100
     assert out['results'] == out['names']
+
+
+def test_the_help_sheet_and_the_manual_name_no_old_release():
+    # "Tasks in CartoVox 1.0.2" stood in 1.3's Help: a release typed into a
+    # heading is out of date from the next one on.
+    import re
+    root = Path(__file__).resolve().parents[1]
+    page = (root / "web/index.html").read_text(encoding="utf-8")
+    sheet = page[page.index('id="manual-modal"'):]
+    sheet = sheet[:sheet.index('role="dialog"', 200)]
+    manual = (root / "docs/reference/manual.md").read_text(encoding="utf-8")
+    headings = re.findall(r"<(?:summary|h[1-6])\b.*?</(?:summary|h[1-6])>", sheet, re.S)
+    headings += re.findall(r"^#+ .*$", manual, re.M)
+    assert len(headings) > 5
+    assert not [text for text in headings if re.search(r"CartoVox \d+\.\d+", text)]

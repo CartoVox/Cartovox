@@ -698,6 +698,10 @@ def scalar_height_samples_bands(picture, size, *, smooth=True):
     return centres, filtered, covered
 
 
+#: What an import report calls ground whose heights came in as metres.
+METRES_KIND = "metres above world sea level"
+
+
 def import_heightfield(cfg, grid, reference_elevation=None,
                        mountain_guide=None) -> TerrainImport:
     """Load, map, archive, and describe an author-supplied heightfield.
@@ -794,7 +798,7 @@ def import_heightfield(cfg, grid, reference_elevation=None,
         # terrain uses metres above world sea level. Keep the source unchanged
         # on disk and carry its datum in config so rebuilding translates once.
         mapping = {
-            "kind": "metres above world sea level",
+            "kind": METRES_KIND,
             "source_sea_level_m": source_level,
             "sea_level_m": 0.0,
             "applied_vertical_offset_m": -source_level,

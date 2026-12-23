@@ -73,6 +73,16 @@ def _same_places(page, world, kind):
         assert all(abs(a - b) <= 2 for a, b in zip(box, actual)), (kind, name, box, boxes[name])
     # Nothing of the old bar is left.
     assert page.locator("#continent-bar").count() == 0
+    # The open key shows every row it has: the roads, sea lanes and towns
+    # under a relief scale were cut off below its one line.
+    cut = page.evaluate("""() => {
+      const key = document.getElementById('map-layer-legend');
+      const foot = key.getBoundingClientRect().bottom + .5;
+      return [...key.querySelectorAll('span')]
+        .filter(node => !node.children.length && node.textContent.trim() && node.getClientRects().length)
+        .filter(node => node.getBoundingClientRect().bottom > foot).map(node => node.textContent);
+    }""")
+    assert cut == [], (kind, cut)
 
 
 def _acts_on_the_map(atlas_page, kind):
@@ -100,6 +110,15 @@ def _acts_on_the_map(atlas_page, kind):
     # The World map behind keeps its own view.
     assert page.evaluate("() => state.activeLayer") in (world_view, "biomes"), kind
     page.locator("#btn-close-map-library").click()
+
+    # Escape puts a panel over the map away before the map itself.
+    for name, panel in (("Map layers", "#generated-map-library"),
+                        ("World overview", "#world-context-panel")):
+        page.locator("#world-task-rail").get_by_role("button", name=name, exact=True).click()
+        page.locator(panel).wait_for(state="visible")
+        page.keyboard.press("Escape")
+        page.locator(panel).wait_for(state="hidden")
+        assert page.evaluate("() => AtlasContinentMaps.instance.isOpen()"), (kind, name)
 
     # Find places: this map's own names, under the rail's button.
     page.locator("#btn-place-finder").click()
@@ -164,6 +183,15 @@ def _acts_on_the_map(atlas_page, kind):
     sheet = page.locator("#continent-export")
     sheet.wait_for(state="visible")
     assert page.locator("#large-map-start").inner_text() == "Render this sheet", kind
+    # A link in this map's dark panels wears the dock's ink, not the page's.
+    link, ink = sheet.locator(".map-look-browse").evaluate("""link => {
+      const probe = link.parentElement.appendChild(document.createElement('i'));
+      probe.style.color = 'var(--dock-info)';
+      const ink = getComputedStyle(probe).color;
+      probe.remove();
+      return [getComputedStyle(link).color, ink];
+    }""")
+    assert link == ink, (kind, link, ink)
     assert not page.evaluate("() => document.getElementById('render-studio').open"), kind
     page.wait_for_function("() => document.getElementById('large-map-preview')?.dataset.state === 'ready'",
                            timeout=120_000)

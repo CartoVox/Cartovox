@@ -211,8 +211,12 @@ BRIEF_SCHEMA: Tuple[BriefField, ...] = (
                (("arid", "Arid"), (AUTO, FROM_PLANET), ("lush", "Lush")),
                control="brief-wetness", graded=True),
     BriefField("climate.seasonality", "enum", AUTO, "Seasons",
-               "steps axial_tilt_deg from the planet",
-               (("gentle", "Gentle"), (AUTO, FROM_PLANET), ("extreme", "Extreme")),
+               "steps axial_tilt_deg from the planet; No summers, No winters "
+               "and No seasons set season_strength and season_hold "
+               "(world/author_seasons.py)",
+               (("gentle", "Gentle"), (AUTO, FROM_PLANET), ("extreme", "Extreme"),
+                ("no_summer", "No summers"), ("no_winter", "No winters"),
+                ("none", "No seasons")),
                control="brief-seasons", graded=True),
     BriefField("climate.forests", "enum", "natural", "Forests",
                "steps forest_cover from the planet",
@@ -622,14 +626,42 @@ THESIS_CUES = (
      r"scrub|sun-?baked|dusty|sand ?seas?|thirsty lands?|"
      r"dry (?:world|planet|continents?|climate|country|interior))\b",
      "climate.wetness", "arid", Text("arid lands")),
+    # A year without a summer is no extreme season: "endless winters" used to
+    # read as one, whose steeper tilt gives the hottest summers of all.
+    (r"\b((?:no|without(?: a| any)?|never (?:a|any|knows?|sees?|has|have|had)(?: an?)?) "
+     r"summers?(?:time)?(?![ -](?:rains?|storms?|monsoons?|droughts?|heat|palace|court|crops?|harvests?))|"
+     r"summerless|"
+     r"summers? (?:never|no longer) (?:come|arrive|return)s?|summer never came|"
+     r"summers? (?:is|are|has|have) (?:gone|vanished|forgotten)|"
+     r"(?:eternal|endless|perpetual|everlasting|unending|never-?ending|permanent|year-?round|"
+     r"constant|fimbul) ?winters?|"
+     r"winters? (?:all (?:year|the time)|(?:the )?(?:whole|entire) year|all through the year|"
+     r"(?:that )?(?:never|will not|does not|doesn't|do not|don't) ends?|without (?:an )?end|"
+     r"(?:that )?lasts? (?:all year|forever|for ever))|"
+     r"(?:it is |it's )?always winter|winter(?:'s)? (?:has )?no end)\b",
+     "climate.seasonality", "no_summer", Text("no summers: winter all year")),
+    (r"\b((?:no|without(?: a| any)?|never (?:a|any|knows?|sees?|has|have|had)(?: an?)?) "
+     r"winters?(?:time)?(?![ -](?:rains?|storms?|palace|court|crops?|wheat|solstice))|"
+     r"winterless|"
+     r"winters? (?:never|no longer) (?:come|arrive|return)s?|winter never came|"
+     r"(?:eternal|endless|perpetual|everlasting|unending|never-?ending|permanent|year-?round|"
+     r"constant) summers?|"
+     r"summers? (?:all (?:year|the time)|(?:the )?(?:whole|entire) year|all through the year|"
+     r"(?:that )?(?:never|will not|does not|doesn't|do not|don't) ends?|without (?:an )?end|"
+     r"(?:that )?lasts? (?:all year|forever|for ever))|"
+     r"(?:it is |it's )?always summer)\b",
+     "climate.seasonality", "no_winter", Text("no winters: summer all year")),
+    (r"\b((?:no|without(?: any)?) seasons|seasonless|one long season|"
+     r"seasons? (?:never|do not|does not|don't|doesn't) (?:change|turn)s?|"
+     r"the same (?:weather|warmth|temperature) all year)\b",
+     "climate.seasonality", "none", Text("no seasons: the same warmth all year")),
     (r"\b(harsh winters?|long winters?|brutal seasons?|extreme seasons?|"
      r"killing frosts?|violent seasons?|seasons? that kill|"
      r"summers? that never sets?|savage seasons?|hard winters?|"
-     r"cruel winters?|endless winters?|scorching summers?)\b",
+     r"cruel winters?|scorching summers?)\b",
      "climate.seasonality", "extreme", Text("extreme seasons")),
-    (r"\b(gentle seasons?|even seasons?|seasonless|little seasonal|"
-     r"mild seasons?|one long season|endless spring|eternal (?:spring|summer)|"
-     r"no seasons|endless summer|mild winters?)\b",
+    (r"\b(gentle seasons?|even seasons?|little seasonal|"
+     r"mild seasons?|(?:endless|eternal) spring|mild winters?)\b",
      "climate.seasonality", "gentle", Text("gentle seasons")),
     # --- geology ----------------------------------------------------------
     (r"\b(volcan\w*|young mountains|violent geology|earthquakes?|lava|"
@@ -1431,6 +1463,12 @@ _NEGATION = re.compile(
     r"\b(?:\s+(?:[a-z]+|,))?\s*$"
 )
 
+#: "Not an eternal winter", "it isn't a land of endless summer": a refusal of
+#: a year without seasons, never the wish for one.
+_DENIES_HELD_SEASON = re.compile(
+    r"\b(?:(?:no|without)(?:\s+(?:an?|any|the|such))?|(?:not|never|\w+n['’]t)(?:\s+(?:an?|the|in|of|quite|really|"
+    r"some|any|have|(?:land|world|place|realm|country|age|time)s?))*)\s*$")
+
 #: What the opposite of a cue is, and how to say the negated request back.
 THESIS_INVERSE = {
     ("climate.wetness", "arid"): ("lush", Text("few deserts, a lush world")),
@@ -2070,6 +2108,13 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         if negated and (field, value) in THESIS_INVERSE:
             value, label = THESIS_INVERSE[(field, value)]
             evidence = negated
+        elif value in ("no_summer", "no_winter") \
+                and _DENIES_HELD_SEASON.search(lowered[max(0, match.start() - 60):match.start()]):
+            denied = _DENIES_HELD_SEASON.search(lowered[max(0, match.start() - 60):match.start()])
+            refused_silhouettes.append(Text(
+                "“{said}” refuses a year without seasons, so the seasons stay as they are.",
+                said=f"{denied.group(0).strip()} {evidence}"))
+            continue
         elif field == "topology.archetype" and _denies_silhouette(lowered, match):
             # "No inland sea, one great continent" was a must-have for the
             # sea it refused. A land shape has no opposite to flip to.
@@ -3103,6 +3148,16 @@ SEASONS_BALANCED: Dict[str, Dict[str, float]] = {
     "extreme": {"axial_tilt_deg": 38.0},
 }
 
+#: The Seasons control's other choices are the author's own seasons
+#: (world/author_seasons.py), the same on every planet.
+def _held_seasons() -> Dict[str, Dict[str, Any]]:
+    from .author_seasons import PRESETS
+    return {option: {"season_strength": PRESETS[option][0], "season_hold": PRESETS[option][1]}
+            for option in ("no_summer", "no_winter", "none")}
+
+
+SEASONS_HELD = _held_seasons()
+
 #: What Geological age gave the balanced world.
 AGE_BALANCED: Dict[str, Dict[str, Any]] = {
     "young": {"relief_scale": 1.28, "erosion_strength": 0.72,
@@ -3569,6 +3624,7 @@ def compile_choices(brief: Dict[str, Any], baseline: Any
     step("climate.temperature", climate.get("temperature"))
     step("climate.wetness", effective_wetness(brief))
     step("climate.seasonality", climate.get("seasonality"))
+    put("climate.seasonality", SEASONS_HELD.get(str(climate.get("seasonality")), {}))
     # Forests: how readily trees close in where the climate allows them
     # (world/biomes.py). "natural" is the world as the climate grows it.
     step("climate.forests", climate.get("forests"))

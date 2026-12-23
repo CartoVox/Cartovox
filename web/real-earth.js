@@ -69,7 +69,156 @@ function payload(card, button) {
     memory_profile: document.getElementById('header-memory-profile')?.value || 'standard',
     ...(button.dataset.earthTier === 'fit' && budget !== null
       ? {fit_budget_bytes: budget} : {}),
+    ...seasonPayload(card),
     ...regionPayload(card)};
+}
+
+/* The author's seasons (world/author_seasons.py): a ready-made choice names
+   the part of the year that is kept, the strength slider how much of the
+   swing round it is left. As on Earth sends nothing. */
+function seasonsOf(card) {
+  const select = card.querySelector('[data-season-preset]');
+  if (!select) return null;
+  const warmer = Number(card.querySelector('[data-season-warmer]').value);
+  return {preset: select.value,
+    strength: Number(card.querySelector('[data-season-strength]').value) / 100,
+    warmer_c: Number.isFinite(warmer) ? Math.max(-30, Math.min(30, warmer)) : 0};
+}
+
+function seasonPayload(card) {
+  const seasons = seasonsOf(card);
+  return seasons && (seasons.strength !== 1 || seasons.warmer_c) ? {seasons} : {};
+}
+
+/* What the choice makes of the chosen place, in plain words, before any
+   build: the coldest and the warmest month against Earth's own. */
+let seasonsAsked = 0;
+let seasonsTimer = 0;
+export function readSeasons(card, wait = 0) {
+  clearTimeout(seasonsTimer);
+  seasonsTimer = setTimeout(() => askSeasons(card).catch(() => {}), wait);
+}
+
+async function askSeasons(card) {
+  const seasons = seasonsOf(card);
+  if (!seasons) return;
+  const asked = ++seasonsAsked;
+  const region = selectedRegion(card);
+  const box = boxOf(card);
+  const query = new URLSearchParams({preset: seasons.preset, strength: seasons.strength, warmer: seasons.warmer_c});
+  if (region && (region !== 'box' || box)) query.set('region', region);
+  if (region === 'box' && box) for (const [edge, value] of Object.entries(box)) query.set(edge, value);
+  const response = await fetch('/api/real-earth/seasons?' + query);
+  const answer = await response.json();
+  if (asked !== seasonsAsked) return;
+  card.earthSeasons = response.ok ? answer : null;
+  saySeasons(card);
+}
+
+function saySeasons(card) {
+  const meaning = card.querySelector('[data-season-meaning]');
+  const reading = card.querySelector('[data-season-reading]');
+  if (!meaning || !reading) return;
+  const answer = card.earthSeasons;
+  const say = window.AtlasInterfaceLanguage?.say || ((_message, text) => text);
+  meaning.textContent = answer ? say(answer.i18n?.meaning, answer.meaning) : '';
+  sayGround(card);
+  const seen = answer?.reading;
+  if (!seen) {
+    reading.textContent = '';
+    return;
+  }
+  const degrees = value => window.AtlasUnits.format('temperature-c', value);
+  const place = selectedRegion(card) && (selectedRegion(card) !== 'box' || boxOf(card))
+    ? t('In the middle of this region') : t('In the middle of Germany');
+  const observed = card.querySelector('[data-earth-mode]:checked')?.value === 'observed';
+  reading.textContent = [
+    answer.changed
+      ? t('{place}, the coldest month is about {cold} and the warmest about {warm}. On Earth they are {earthCold} and {earthWarm}.', {
+        place, cold: degrees(seen.coldest_c), warm: degrees(seen.warmest_c),
+        earthCold: degrees(seen.earth.coldest_c), earthWarm: degrees(seen.earth.warmest_c)})
+      : t('{place}, the coldest month is about {cold} and the warmest about {warm}.', {
+        place, cold: degrees(seen.coldest_c), warm: degrees(seen.warmest_c)}),
+    say(seen.i18n?.note, seen.note),
+    answer.changed && !observed ? t('Simulated Earth works out its own ice and winds, so it can end a few degrees from this.') : '',
+  ].filter(Boolean).join(' ');
+}
+
+/* A small region's hills are only as good as the heights installed: say so,
+   and offer the middle height pack (world/earth_heights.py) where none is. */
+const GROUND_PACK = 'earth-heights-1m';
+let groundTimer = 0;
+function sayGround(card) {
+  const holder = card.querySelector('[data-earth-ground]');
+  if (!holder) return;
+  const answer = card.earthSeasons;
+  const say = window.AtlasInterfaceLanguage?.say || ((_message, text) => text);
+  holder.hidden = !answer?.ground;
+  holder.querySelector('[data-earth-ground-note]').textContent = answer?.ground
+    ? say(answer.i18n?.ground, answer.ground) : '';
+  const pack = answer?.pack;
+  const get = holder.querySelector('[data-earth-ground-get]');
+  get.hidden = !pack || pack.phase === 'downloading';
+  if (pack) get.textContent = t('Download finer heights, {size} MB', {size: Math.round(pack.size / 1048576)});
+}
+
+async function followHeights(card, body) {
+  clearTimeout(groundTimer);
+  const note = card.querySelector('[data-earth-ground-note]');
+  const get = card.querySelector('[data-earth-ground-get]');
+  get.hidden = true;
+  try {
+    const response = await fetch('/api/real-earth/heights', body ? {method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {});
+    const answer = await response.json();
+    if (!response.ok) throw new Error(answer.error);
+    const pack = answer.packs.find(item => item.id === GROUND_PACK);
+    if (pack.phase === 'downloading') {
+      note.textContent = t('Downloading finer heights: {percent}%', {
+        percent: Math.min(100, Math.round(100 * pack.received / pack.size))});
+      groundTimer = setTimeout(() => followHeights(card), 700);
+      return;
+    }
+    if (pack.error) throw new Error(pack.error);
+    readSeasons(card);
+  } catch (error) {
+    note.textContent = error.message;
+    get.hidden = false;
+  }
+}
+
+function wireSeasons(card) {
+  card.querySelector('[data-earth-ground-get]')?.addEventListener('click', () => {
+    followHeights(card, {action: 'download', pack: GROUND_PACK});
+  });
+  const select = card.querySelector('[data-season-preset]');
+  const strength = card.querySelector('[data-season-strength]');
+  const warmer = card.querySelector('[data-season-warmer]');
+  if (!select || !strength || !warmer) return;
+  const value = card.querySelector('[data-season-strength-value]');
+  const shown = () => {
+    value.textContent = window.AtlasFormatting.localeString(Number(strength.value) / 100, {style: 'percent'});
+    card._earthPreview = null;
+    delete card.earthPreview;
+  };
+  select.addEventListener('change', () => {
+    strength.value = String(Math.round(Number(select.selectedOptions[0].dataset.strength) * 100));
+    shown();
+    readSeasons(card);
+  });
+  strength.addEventListener('input', () => {
+    // Round the yearly average the slider is the choice: the menu follows it.
+    const share = Number(strength.value) / 100;
+    if (select.selectedOptions[0].dataset.hold === 'year') {
+      const named = [...select.options].find(option => option.dataset.hold === 'year'
+        && Number(option.dataset.strength) === share);
+      select.value = named ? named.value : share < 1 ? 'gentle' : 'strong';
+    }
+    shown();
+    readSeasons(card, 120);
+  });
+  warmer.addEventListener('input', () => { shown(); readSeasons(card, 120); });
+  shown();
 }
 
 function regionName(card) {
@@ -112,6 +261,7 @@ export async function preview(card, button) {
 }
 
 export function resay(card) {
+  saySeasons(card);
   if (selectedRegion(card) === 'box') updateBoxReading(card);
   if (selectedRegion(card) === 'box' && !boxOf(card)) {
     show(card, boxHint(card));
@@ -278,6 +428,7 @@ function setupBox(card) {
     draw(box);
     updateBoxReading(card);
     show(card, '');
+    readSeasons(card, 120);
   };
   for (const edge of edges) edge.addEventListener('input', () => {
     const box = Object.fromEntries(edges.map(input => [input.dataset.earthEdge, input.valueAsNumber]));
@@ -331,7 +482,9 @@ export function wire(card) {
     if (selectedRegion(card) === 'box') setupBox(card);
     updateBoxReading(card);
     show(card, '');
+    readSeasons(card);
   };
+  wireSeasons(card);
   for (const mode of card.querySelectorAll('[data-earth-mode]')) mode.addEventListener('change', sync);
   select.addEventListener('change', sync);
   const budget = card.querySelector('[data-earth-fit-memory]');

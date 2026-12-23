@@ -173,3 +173,21 @@ def test_physical_diffusion_reuses_planes_without_moving_the_poles(w, h, km):
             expected = grid.smooth_km(field, km, isotropic=isotropic)
         assert _bits(answer, expected)
     assert _bits(field, original)
+
+
+@pytest.mark.parametrize("edges", [(0.0, 1.0), (2.5, -1.0), (-3, 4), (np.float64(0.3), 0.7)])
+def test_the_smooth_ramp_is_numpys(edges):
+    from world.sphere import smoothstep
+
+    values = np.random.default_rng(3).normal(0.0, 3.0, (90, 180))
+    values[0, :6] = np.nan, np.inf, -np.inf, -0.0, 0.0, 1e300
+    compiled = smoothstep(*edges, values)
+    with grid_kernel.numpy_only():
+        reference = smoothstep(*edges, values)
+    assert np.array_equal(compiled, reference, equal_nan=True)
+    assert compiled.shape == reference.shape and compiled.dtype == reference.dtype
+    # Other edges, types and layouts are NumPy's own.
+    for odd in (values[1:].astype(np.float32), values[:, ::2], values[:3, :3]):
+        assert grid_kernel.smoothstep(0.0, 1.0, odd) is None
+    assert grid_kernel.smoothstep(values, 1.0, values) is None
+    assert smoothstep(1.0, 1.0, values)[1, 1] in (0.0, 1.0)

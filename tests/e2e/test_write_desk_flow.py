@@ -146,6 +146,9 @@ def test_a_world_that_is_not_ready_can_be_retried_from_write(atlas_page):
     page.unroute(pattern)
     page.locator('[data-write-retry]').click()
     expect(page.locator('#tab-manuscript.active #manuscript-new-book')).to_be_visible(timeout=30000)
+    # New book and Import book stand on one line.
+    tops = [round(page.locator(f'#manuscript-{name}-book').bounding_box()['y']) for name in ('new', 'import')]
+    assert tops[0] == tops[1], tops
     # The intentionally unfinished head is reported once by the shared
     # loader. Keep collecting any other console message, including on retry.
     errors = atlas_page.failures.console_errors

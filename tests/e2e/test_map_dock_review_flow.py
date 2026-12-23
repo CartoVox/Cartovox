@@ -289,7 +289,7 @@ def test_tools_fit_the_available_desk_and_follow_keyboard_focus(atlas_page):
     expect(menu.locator("#btn-map-measure")).to_contain_text("Messen")
     if menu.evaluate("e => e.scrollHeight > e.clientHeight + 2"):
         expect(menu).to_have_class(re.compile("can-scroll-down"))
-    last = menu.locator("#btn-contagion-map")
+    last = menu.locator("#btn-tool-time-strip")
     last.focus()
     expect(last).to_be_in_viewport(ratio=0.99)
     last.press("Tab")

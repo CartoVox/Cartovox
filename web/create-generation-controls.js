@@ -1284,6 +1284,7 @@
           elements.btnCancelGeneration, true,
           'The cancellation request is already being sent.');
         const atlasOnly = state.generationAtlasPhase;
+        let stopping = false;
         if (elements.generationStepText) {
           elements.generationStepText.textContent = atlasOnly
             ? t('Finishing the current plate; remaining sheets will be deferred…')
@@ -1303,6 +1304,9 @@
           if (!response.ok) {
             throw new Error(result.error || t('cancel request failed'));
           }
+          // The run is on its way to a safe point: the button says so until
+          // the next status read does (generation-runner.js).
+          stopping = !atlasOnly && result.status === 'cancelling';
           return true;
         } catch (error) {
           if (!initialized || version !== cancelVersion) return false;
@@ -1314,7 +1318,10 @@
         } finally {
           if (initialized && version === cancelVersion) {
             interactionState?.setDisabled?.(
-              elements.btnCancelGeneration, false);
+              elements.btnCancelGeneration, stopping, 'The run stops at the next safe point.');
+            if (stopping && elements.btnCancelGeneration) {
+              elements.btnCancelGeneration.textContent = t('Stopping…');
+            }
           }
         }
       }

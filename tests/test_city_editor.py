@@ -497,3 +497,18 @@ console.log(JSON.stringify([command.type,first.id,first.circuit.length,first.cir
  first.circuit[1][0]>ring[1][0],first.circuit.at(-1)[0]>ring.at(-1)[0],
  first.circuit[50]===ring[50],second.id,second.circuit===ring,ring[0]]));
 """) == ['batch', 'w-e1', 100, [120, 0], True, True, True, 'w-e2', True, [100, 0]]
+
+
+def test_a_wall_the_planner_laid_out_is_counted_by_its_planned_line():
+    """A walled city from a style (circuit 'rect') or round an era ('auto') read
+    "1 wall circuit · 0.0 km" and "Gates 0" beside a wall kilometres long."""
+    result = run(EDITOR + """
+const intent=editor.fullIntent(header.intent);
+const walled={...header,intent:{...intent,walls:[{id:'w1',era:null,circuit:'rect',gates:'auto'},
+  {id:'w2',era:null,circuit:[[0,0],[100,0],[100,100],[0,100]],gates:[[0,50]]}]},
+ plan:{...header.plan,walls:[{id:'w1',ring:[[0,0],[900,0],[900,900],[0,900]],length_m:3600,gates:[{point:[450,0]},{point:[0,450]}]},
+  {id:'citadel-wall-1',line:[[0,0],[9,0]],gates:[]}]}};
+const s=editor.cityStats(walled);
+out({walls:s.walls,wallLength:s.wallLength,gates:s.gates});
+""")
+    assert result == {'walls': 2, 'wallLength': 4000, 'gates': 3}

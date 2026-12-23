@@ -360,17 +360,25 @@ def _flood(mask: np.ndarray, seats: List[Dict[str, Any]], elevation: np.ndarray,
 
     ok_l, mult_l, river_l, dx_l = ok.ravel().tolist(), mult.ravel().tolist(), river.ravel().tolist(), dx.tolist()
     n = H * W
+    weights = [SEAT_WEIGHT[min(int(seat["tier"]), 2)] for seat in seats]
+    first: Dict[int, int] = {}
+    for index, seat in enumerate(seats):
+        f = ((seat["row"] - r0) // k) * W + seat["col"] // k
+        if 0 <= f < n and ok_l[f]:
+            first.setdefault(int(f), index)
+    river_step = RIVER_PENALTY * dy
+    from .flood_kernel import nearest_seed
+    labels = nearest_seed(ok, mult, list(first), list(first.values()), dy=dy, dx=dx,
+                          moves=_NEIGHBOURS, wraps=wraps, river=river, river_step=river_step,
+                          weights=weights)
     dist = [math.inf] * n
     owner = [-1] * n
     heap: List[Tuple[float, int, int]] = []
-    weights = [SEAT_WEIGHT[min(int(seat["tier"]), 2)] for seat in seats]
-    for index, seat in enumerate(seats):
-        f = ((seat["row"] - r0) // k) * W + seat["col"] // k
-        if 0 <= f < n and ok_l[f] and owner[f] < 0:
+    if labels is None:
+        for f, index in first.items():
             dist[f], owner[f] = 0.0, index
             heap.append((0.0, f, index))
-    heapq.heapify(heap)
-    river_step = RIVER_PENALTY * dy
+        heapq.heapify(heap)
     while heap:
         d, f, s = heapq.heappop(heap)
         if d > dist[f] or owner[f] != s:
@@ -394,7 +402,8 @@ def _flood(mask: np.ndarray, seats: List[Dict[str, Any]], elevation: np.ndarray,
             if nd < dist[g]:
                 dist[g], owner[g] = nd, s
                 heapq.heappush(heap, (nd, g, s))
-    labels = np.asarray(owner, dtype=np.int32).reshape(H, W)
+    if labels is None:
+        labels = np.asarray(owner, dtype=np.int32).reshape(H, W)
     # Ground the flood cannot walk to (an island of the realm) goes to the
     # nearest seat as the crow flies.
     stray = ok & (labels < 0)

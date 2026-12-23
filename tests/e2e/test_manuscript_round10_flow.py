@@ -59,6 +59,13 @@ def test_arcs_names_word_list_heading_picture_and_bleed(atlas_page):
 
     # A character's page: a beat of their arc at this chapter, and names their people would give.
     open_panel(page, 'world')
+    # What the field invites is read whole, not cut off at its edge.
+    assert page.locator('#manuscript-side-search').evaluate("""field => {
+      const style = getComputedStyle(field), pen = document.createElement('canvas').getContext('2d');
+      pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      return pen.measureText(field.placeholder).width
+        <= field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    }""")
     page.locator('#manuscript-side-search').fill(person)
     page.locator(f'#manuscript-side-results [data-gazetteer-id="characters:{person}"]').click()
     arc = page.locator('#manuscript-side-arc')

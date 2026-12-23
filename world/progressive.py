@@ -19,6 +19,7 @@ from . import publication
 from .document_lock import document_lock
 from .folder_access import moving
 from .manifest import atomic_write_json, load_manifest, record_revision
+from .ui_text import Text
 from .windows_safe import process_alive, remove_tree, rename_path
 
 _lock = threading.RLock()
@@ -180,7 +181,7 @@ def _snapshot(root):
     return result
 
 
-def _carry(root, target, before):
+def _carry(root, target, before, tier):
     from .storage import classify_path
     from .windows_safe import files_equal
     manifest = load_manifest(str(root))
@@ -218,7 +219,10 @@ def _carry(root, target, before):
     atomic_write_json(str(target / "world.json"), merged)
     from .diff import snapshot_world
     snapshot_world(str(target), label="generation")
-    record_revision(str(target), kind="generation", label="Initial generation",
+    # Named for what it is: two rows of "Initial generation" gave no way to
+    # tell the Sketch from the finer world when going back to one of them.
+    record_revision(str(target), kind="generation",
+                    label=Text("Refined to {tier}", tier=Text("Full" if tier == "full" else "Quick")),
                     resolved_config=fine["resolved_config"], extra=fine["revisions"][-1]["metadata"])
 
 
@@ -235,7 +239,7 @@ def _publish(run, target, before):
         current = _snapshot(root)
         if any(current.get(name) != stamp for name, stamp in before.items()):
             return  # A simulation or canon edit takes precedence over resolution.
-        _carry(root, target, before)
+        _carry(root, target, before, run.tier)
         with run.lock:
             if run.stop.is_set():
                 return

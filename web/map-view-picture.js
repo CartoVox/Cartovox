@@ -512,13 +512,6 @@
     function visibleLayers(described) {
       const grid = extras()?.gridDrawing?.() || null;
       const overlays = shownOverlays();
-      if (projection()?.isAtlasProjection?.(described.projection)) {
-        const names = node('map-name-layer');
-        if (names && !names.classList.contains('hidden')) {
-          const lettering = names.querySelector('svg');
-          if (lettering?.querySelector('.map-name')) overlays.push(lettering);
-        }
-      }
       const sketches = context.sketches?.();
       return {grid, overlays, sketches};
     }
@@ -542,7 +535,11 @@
       canvas.height = Math.max(1, Math.round(canvas.width * base.naturalHeight / base.naturalWidth));
       const ctx = canvas.getContext('2d');
       ctx.drawImage(base, 0, 0, canvas.width, canvas.height);
-      finishPicture(canvas, ctx, described.view, visibleLayers(described), grey);
+      const layers = visibleLayers(described);
+      const names = node('map-name-layer');
+      const lettering = names && !names.classList.contains('hidden') ? names.querySelector('svg') : null;
+      if (lettering?.querySelector('.map-name')) layers.overlays.push(lettering);
+      finishPicture(canvas, ctx, described.view, layers, grey);
       return canvas.toDataURL();
     }
 
@@ -553,22 +550,27 @@
       const { url } = pictureAddress(view);
       const layers = visibleLayers(described);
       const { grid, overlays } = layers;
-      if (overlays.length) await doc.fonts?.ready;
-      const base = await picture(url);
+      const named = overlays.map(svg => svg.id);
+      const names = await context.names?.()?.letterSheet?.().catch(() => null) || null;
+      if (names) { overlays.push(names.svg); named.push('map-name-layer'); }
       const canvas = doc.createElement('canvas');
-      canvas.width = base.width;
-      canvas.height = base.height;
-      const ctx = canvas.getContext('2d', grey ? { willReadFrequently: true } : undefined);
-      ctx.drawImage(base, 0, 0);
-      base.close?.();
-      finishPicture(canvas, ctx, view, layers, grey);
+      try {
+        if (overlays.length) await doc.fonts?.ready;
+        const base = await picture(url);
+        canvas.width = base.width;
+        canvas.height = base.height;
+        const ctx = canvas.getContext('2d', grey ? { willReadFrequently: true } : undefined);
+        ctx.drawImage(base, 0, 0);
+        base.close?.();
+        finishPicture(canvas, ctx, view, layers, grey);
+      } finally { names?.remove(); }
       const world = state.activeWorldData?.name
         || node('active-world-title')?.textContent?.trim() || state.activeWorldId;
       const name = fileName([world, view.title || view.id, described.name, described.turned,
         grey ? 'greyscale' : '']);
       download(await canvasBlob(canvas), name);
       return { name, width: canvas.width, height: canvas.height, url, grid: Boolean(grid),
-        overlays: overlays.map(svg => svg.id) };
+        overlays: named };
     }
 
     /* The grid's colours as the screen has them, when it shows them. */

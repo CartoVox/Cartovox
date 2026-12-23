@@ -89,6 +89,22 @@ DETAIL_CAP_SHARE = 0.2
 VALLEY_SIDE_SHARE = 1.0 / 45.0
 VALLEY_MIN_PX = 1.5
 VALLEY_FLOOR_SHARE = 0.8
+#: On the author's own heights a river's bed is this deep, and a river is cut
+#: through no ground further above it than this share of the region's peak
+#: (at most world/river_guide.py ``CLIMB_M``).
+RIVER_BED_M = 10.0
+#: Every pixel of a bed stands at least this far above the next one down.
+BED_STEP_M = 0.02
+CLIMB_PEAK_SHARE = 0.15
+#: A drawn lake's middle is at most this deep, its shore and rim this far
+#: below and above its level.
+LAKE_DEPTH_M = 60.0
+LAKE_SHORE_M = 2.0
+#: Pixels of open water laid round the sheet while its rivers are read.
+SHEET_RIM = 4
+#: The numbers of the drawn lakes on a region's tiles start here (above the
+#: tiles' own, world/continent_hydrology.py ``FINE_ID_BASE``).
+DRAWN_LAKE_ID = 2_000_000_000
 #: Salt for the coast's wander.
 WANDER_SALT = 0xD7A3_0C05
 RELIEF_SALT = 0xD7A3_0E1F
@@ -120,6 +136,13 @@ def sheet_of_lonlat(lon: float, lat: float) -> Tuple[float, float]:
     """A drawn point's sheet fractions: drawings keep their points in the
     degrees of a whole-planet sheet (world/drawn_rivers.py)."""
     return (float(lon) + 180.0) / 360.0, (90.0 - float(lat)) / 180.0
+
+
+def lonlat_of_sheet(u: float, v: float) -> List[float]:
+    """The inverse of :func:`sheet_of_lonlat`, held just inside the sheet:
+    its two sides are not one meridian."""
+    u, v = min(max(float(u), 0.0), 1.0 - 1e-9), min(max(float(v), 0.0), 1.0 - 1e-9)
+    return [u * 360.0 - 180.0, 90.0 - v * 180.0]
 
 
 # ---------------------------------------------------------------------------
@@ -232,14 +255,15 @@ def from_terrain(terrain: Mapping[str, Any]) -> Dict[str, Any]:
         out["classes"] = _fit(np.asarray(classes, dtype=np.uint8), rows, cols, "nearest")
         out["class_ids"] = list(preparation.get("class_ids") or CLASS_IDS)
     canvas = report.get("drawn_canvas") or {}
-    rivers = []
-    for river in (canvas.get("rivers") or []) + list(
-            ((report.get("map_rivers") or {}).get("placed") or [])) + list(
-            ((report.get("river_guide") or {}).get("placed") or {}).get("rivers") or []):
-        points = [sheet_of_lonlat(p[0], p[1]) for p in (river.get("points") or [])
-                  if isinstance(p, Sequence) and len(p) >= 2]
-        if len(points) >= 2:
-            rivers.append([[round(u, 6), round(v, 6)] for u, v in points])
+    # The rivers a world of this map would hold as the author's.
+    from .recipe_rivers import rivers_of
+    rivers = [[[round(u, 6), round(v, 6)] for u, v in (sheet_of_lonlat(*p) for p in points)]
+              for _section, _origin, _index, points, held in rivers_of(report) if held]
+    guide = report.get("river_guide") or {}
+    lakes = [{"points": [[round(u, 6), round(v, 6)] for u, v in
+                         (sheet_of_lonlat(p[0], p[1]) for p in lake["points"])]}
+             for lake in ((guide.get("placed") or {}).get("lakes") or [])
+             if len(lake.get("points") or []) >= 3]
     cities = []
     # Drawn towns, and the ones read off the picture and accepted.
     from .drawn_rivers import _recipe_cities
@@ -249,6 +273,11 @@ def from_terrain(terrain: Mapping[str, Any]) -> Dict[str, Any]:
             cities.append({"name": str(city["name"]), "kind": str(city.get("kind") or "town"),
                            "u": round(u, 6), "v": round(v, 6)})
     out["rivers"] = rivers
+    if lakes:
+        out["lakes"] = lakes
+    if rivers and (guide.get("placed") or {}).get("rivers"):
+        from .river_guide import mode_of
+        out["only_mine"] = mode_of(guide) == "only-mine"
     out["cities"] = cities
     out["not_carried"] = {key: len(canvas[key]) for key in NOT_CARRIED if canvas.get(key)}
     out["digest"] = digest(out)
@@ -264,6 +293,7 @@ def digest(sheet: Mapping[str, Any]) -> str:
             h.update(name.encode())
             h.update(np.ascontiguousarray(value).tobytes())
     meta = {k: sheet.get(k) for k in ("class_ids", "rivers", "cities", "variant", "peak_m")}
+    meta.update({k: sheet[k] for k in ("lakes", "only_mine") if sheet.get(k)})
     if sheet.get("asked_peak_m"):
         meta["asked_peak_m"] = sheet["asked_peak_m"]
     h.update(json.dumps(meta, sort_keys=True, default=str).encode())
@@ -279,9 +309,9 @@ def heights_given(sheet: Mapping[str, Any]) -> bool:
 # ---------------------------------------------------------------------------
 
 ARRAYS = ("land", "relative", "metres", "classes", "height_m", "sdf")
-META = ("schema_version", "source_shape", "class_ids", "drawn", "rivers", "cities", "digest",
-        "variant", "character", "peak_m", "seed", "width_km", "height_km", "base",
-        "asked_peak_m", "not_carried")
+META = ("schema_version", "source_shape", "class_ids", "drawn", "rivers", "lakes", "only_mine",
+        "river_beds", "cities", "digest", "variant", "character", "peak_m", "seed", "width_km",
+        "height_km", "base", "asked_peak_m", "not_carried")
 
 
 def save(path: str, sheet: Mapping[str, Any]) -> None:
@@ -386,49 +416,156 @@ def generated_relief(land: np.ndarray, width_km: float, height_km: float, seed: 
     return (rel / top if top > 0 else rel).astype(np.float32)
 
 
-def _carve_rivers(height: np.ndarray, land: np.ndarray, rivers: Sequence[Sequence[Sequence[float]]],
-                  px_km: float, side_km: float) -> np.ndarray:
-    """Each drawn river cut as a valley whose floor falls from its source
-    to the sea, so the water follows it at every step."""
+def _sheet_network(height: np.ndarray, land: np.ndarray, sheet: Mapping[str, Any],
+                   climb_m: float, heights_win: bool):
+    """Which way each drawn river runs on the sheet and the cells of each
+    drawn lake (world/author_drainage.py), on the sheet with a rim of
+    SHEET_RIM pixels of open water round it: a river that leaves the sheet
+    has its mouth there, and the sheet's two sides never touch."""
+    from .author_drainage import drain, lake_numbers
+    from .river_inclusion import _lowest_beside, line_cells
+    rows, cols = land.shape
+    lakes = [{"points": [lonlat_of_sheet(u, v) for u, v in lake["points"]]}
+             for lake in sheet.get("lakes") or []]
+    numbers, status = lake_numbers(lakes, land.ravel(), cols)
+    paths = []
+    for points in sheet.get("rivers") or []:
+        cells = line_cells({"points": [lonlat_of_sheet(u, v) for u, v in points]}, cols, rows)
+        paths.append((cells // cols + SHEET_RIM) * (cols + 2 * SHEET_RIM) + cells % cols + SHEET_RIM)
+    ground, wide_land = np.pad(height, SHEET_RIM), np.pad(land, SHEET_RIM)
+    if heights_win:
+        ground = _lowest_beside(np.where(wide_land, ground, np.inf))
+    network = drain(ground.ravel(), wide_land.ravel(), paths,
+                    np.pad(numbers.reshape(rows, cols), SHEET_RIM).ravel(),
+                    cols + 2 * SHEET_RIM, climb_m=climb_m if heights_win else np.inf)
+    network.lakes, network.heights_win = status, heights_win
+    return network
+
+
+def _shape_water(height: np.ndarray, land: np.ndarray, sheet: Mapping[str, Any],
+                 px_km: float, side_km: float, heights_win: bool
+                 ) -> Tuple[np.ndarray, List[List[List[float]]], List[Dict[str, Any]]]:
+    """The sheet's ground with its drawn rivers and lakes in it: each river
+    in a bed that falls all the way to its mouth, each lake a bowl whose rim
+    holds it.
+
+    Which end of a river is its mouth is read from the ground, whichever way
+    it was drawn. On ground a version raised the bed lies in a valley; on
+    the author's heights it is RIVER_BED_M deep and nothing beside it is
+    carved, and a river is not cut through ground far above it
+    (world/river_guide.py ``shape_ground``). Returns the ground, each
+    river's bed (sheet fractions and metres, about a point a pixel) and each
+    lake with its ``level_m``."""
     import cv2
-    if not rivers:
-        return height
+    from types import SimpleNamespace
+    from .river_guide import CLIMB_M, shape_ground
+    if not sheet.get("rivers") and not sheet.get("lakes"):
+        return height, [], []
     rows, cols = height.shape
-    floor = np.full(height.shape, np.inf, dtype=np.float32)
-    seeds = np.ones(height.shape, dtype=np.uint8)
-    for points in rivers:
-        pts = np.asarray(points, dtype=float) * [cols, rows] - 0.5
-        lengths = np.hypot(*np.diff(pts, axis=0).T)
-        total = float(lengths.sum())
-        if total <= 0:
+    peak = float(height.max())
+    network = _sheet_network(height, land, sheet, min(CLIMB_M, CLIMB_PEAK_SHARE * peak),
+                             heights_win)
+    if not network.order:
+        return height, [], []
+    h, w = rows + 2 * SHEET_RIM, cols + 2 * SHEET_RIM
+    lon, lat = np.meshgrid(np.zeros(w), np.zeros(h))
+    grid = SimpleNamespace(w=w, h=h, radius_km=px_km * h / math.pi, lon2d_deg=lon, lat2d_deg=lat)
+    network.heights_win = True      # the valley beside a river is this module's own
+    graded, report = shape_ground(grid, np.pad(height, SHEET_RIM), np.pad(land, SHEET_RIM), (),
+                                  basins=False, lake_depth_m=min(LAKE_DEPTH_M, 0.1 * peak),
+                                  network=network)
+    levels = {int(row["key"]): float(row["level_m"]) for row in report["lakes"]}
+    down, number = network.down, network.lake
+    level_of: Dict[int, float] = {}
+    for cell in np.flatnonzero(number).tolist():
+        if cell in levels:
+            level_of[int(number[cell])] = levels[cell]
+    # From the mouths up: each bed below its own ground, never below the
+    # water it runs to.
+    flat = graded.ravel()
+    bed = np.full(flat.size, np.inf)
+    for cell in network.order:
+        if number[cell]:
+            bed[cell] = level_of[int(number[cell])]
             continue
-        samples = max(2, int(math.ceil(total * 2)))
-        along = np.linspace(0.0, total, samples)
-        at = np.r_[0.0, np.cumsum(lengths)]
-        px = np.interp(along, at, pts[:, 0])
-        py = np.interp(along, at, pts[:, 1])
-        r = np.clip(np.rint(py).astype(int), 0, rows - 1)
-        c = np.clip(np.rint(px).astype(int), 0, cols - 1)
-        source = float(height[r[0], c[0]])
-        profile = source * VALLEY_FLOOR_SHARE * (1.0 - along / total)
-        for rr, cc, value in zip(r, c, profile):
-            if land[rr, cc]:
-                floor[rr, cc] = min(floor[rr, cc], value)
-                seeds[rr, cc] = 0
-    if seeds.all():
-        return height
-    distance, labels = cv2.distanceTransformWithLabels(seeds, cv2.DIST_L2, 5,
-                                                       labelType=cv2.DIST_LABEL_PIXEL)
-    flat = np.flatnonzero(seeds.ravel() == 0)
-    # Label k is the k-th zero pixel in row-major order.
-    order = np.zeros(int(labels.max()) + 1, dtype=np.int64)
-    order[1:len(flat) + 1] = flat
-    nearest = floor.ravel()[order[labels.ravel()]].reshape(height.shape)
-    half = max(VALLEY_MIN_PX, side_km * VALLEY_SIDE_SHARE / px_km)
-    weight = np.exp(-(distance / half) ** 2)
-    carved = np.where(np.isfinite(nearest) & land,
-                      np.minimum(height, nearest + (height - nearest) * (1.0 - weight)), height)
-    return carved.astype(np.float32)
+        own = float(flat[cell])
+        want = own - min(RIVER_BED_M, 0.5 * own) if heights_win else own * VALLEY_FLOOR_SHARE
+        bed[cell] = max(want, bed[down[cell]] + BED_STEP_M if down[cell] >= 0 else 0.0)
+    inner = (slice(SHEET_RIM, -SHEET_RIM),) * 2
+    graded = graded[inner]
+    lake = number.reshape(h, w)[inner] > 0
+    floor = np.where(lake, np.inf, bed.reshape(h, w)[inner])
+    river = np.isfinite(floor)
+    carved = graded
+    beds: List[List[List[float]]] = []
+    if river.any():
+        distance, labels = cv2.distanceTransformWithLabels((~river).astype(np.uint8), cv2.DIST_L2, 5,
+                                                           labelType=cv2.DIST_LABEL_PIXEL)
+        # Label k is the k-th zero pixel in row-major order.
+        order = np.zeros(int(labels.max()) + 1, dtype=np.int64)
+        cells = np.flatnonzero(river.ravel())
+        order[1:len(cells) + 1] = cells
+        nearest = floor.ravel()[order[labels.ravel()]].reshape(height.shape)
+        half = VALLEY_MIN_PX if heights_win else max(VALLEY_MIN_PX,
+                                                     side_km * VALLEY_SIDE_SHARE / px_km)
+        weight = np.exp(-(distance / half) ** 2)
+        shore = cv2.dilate(lake.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        beside = land & ~river & ~shore & (not heights_win)
+        carved = np.where(beside, np.minimum(graded, nearest + (graded - nearest) * (1.0 - weight)),
+                          np.where(river, floor, graded))
+        surface = np.where(lake, bed.reshape(h, w)[inner], nearest)
+        for points in sheet.get("rivers") or []:
+            u, v = _dense(np.asarray(points, dtype=float), cols, rows)
+            r = np.clip(np.floor(v * rows).astype(int), 0, rows - 1)
+            c = np.clip(np.floor(u * cols).astype(int), 0, cols - 1)
+            # A level stands at the middle of the line's run over its pixel,
+            # and the bed slopes between them.
+            starts = np.flatnonzero(np.r_[True, (np.diff(r) != 0) | (np.diff(c) != 0)])
+            middle = (starts + np.r_[starts[1:], len(r)] - 1) / 2.0
+            level = np.interp(np.arange(len(r)), middle, surface[r[starts], c[starts]])
+            beds.append([[round(float(a), 6), round(float(b), 6), round(float(z), 3)]
+                         for a, b, z in zip(u, v, level)])
+    held = []
+    for status in network.lakes:
+        points = sheet["lakes"][int(status["lake"])]["points"]
+        inside = _polygon(points, np.arange(cols) + 0.5, np.arange(rows) + 0.5, cols, rows)
+        found = number.reshape(h, w)[inner][inside]
+        found = found[found > 0]
+        if not found.size:
+            # Smaller than a pixel: it stands in the ground at its middle.
+            u, v = np.asarray(points, dtype=float).mean(axis=0)
+            r = min(rows - 1, max(0, int(v * rows)))
+            c = min(cols - 1, max(0, int(u * cols)))
+            near = number.reshape(h, w)[inner][r, c]
+            level = level_of[int(near)] if near else float(carved[r, c])
+        else:
+            level = level_of[int(np.bincount(found).argmax())]
+        held.append({"points": points, "level_m": round(max(level, SHORE_M), 2)})
+    return carved.astype(np.float32), beds, held
+
+
+def _dense(points: np.ndarray, cols: int, rows: int) -> Tuple[np.ndarray, np.ndarray]:
+    """A drawn line's ``(u, v)`` about every half pixel of its sheet."""
+    lengths = np.hypot(*(np.diff(points, axis=0) * [cols, rows]).T)
+    at = np.r_[0.0, np.cumsum(lengths)]
+    along = np.union1d(np.linspace(0.0, at[-1], max(2, int(math.ceil(at[-1] * 2)) + 1)), at)
+    return np.interp(along, at, points[:, 0]), np.interp(along, at, points[:, 1])
+
+
+def _polygon(points: Sequence[Sequence[float]], x: np.ndarray, y: np.ndarray, width: float,
+             height: float) -> np.ndarray:
+    """Which cells (columns at ``x``, rows at ``y``) lie inside a polygon of
+    fractions of ``width`` and ``height``."""
+    ring = np.asarray(points, dtype=float) * [width, height]
+    inside = np.zeros((len(y), len(x)), dtype=bool)
+    rows = np.flatnonzero((y >= ring[:, 1].min()) & (y <= ring[:, 1].max()))
+    x0, y0 = ring.T
+    x1, y1 = np.roll(ring, -1, axis=0).T
+    for row in rows.tolist():
+        cross = (y0 > y[row]) != (y1 > y[row])
+        at = np.sort(x0[cross] + (y[row] - y0[cross]) * (x1 - x0)[cross] / (y1 - y0)[cross])
+        inside[row] = np.searchsorted(at, x, side="right") % 2 == 1
+    return inside
 
 
 def peak_for(host_highest_m: float, variant: int, sheet: Mapping[str, Any]) -> float:
@@ -463,14 +600,18 @@ def variant(sheet: Mapping[str, Any], number: int, *, width_km: float, height_km
     else:
         height = generated_relief(land, width_km, height_km, seed) * float(peak_m)
         character = CHARACTERS[int(number) % len(CHARACTERS)][0]
-    height = _carve_rivers(height, land, sheet.get("rivers") or [], px_km,
-                           max(width_km, height_km))
+    height, beds, lakes = _shape_water(height, land, sheet, px_km, max(width_km, height_km),
+                                       heights_given(sheet))
     out = {k: sheet.get(k) for k in META if k in sheet}
     out.update({"land": land, "classes": sheet.get("classes"),
                 "height_m": np.where(land, np.maximum(height, 0.0), 0.0).astype(np.float32),
                 "sdf": signed_distance(land), "variant": int(number), "character": character,
                 "peak_m": round(float(peak_m), 1), "seed": seed, "width_km": float(width_km),
                 "height_km": float(height_km), "base": sheet.get("digest")})
+    if beds:
+        out["river_beds"] = beds
+    if lakes:
+        out["lakes"] = lakes
     out["digest"] = digest(out)
     return out
 
@@ -484,7 +625,10 @@ def task_drawing(world_dir: str, spec: Mapping[str, Any]) -> Optional[Dict[str, 
     without one): where its sheet is and its frame on the plane."""
     meta = spec.get("drawing")
     if not isinstance(meta, Mapping):
-        return None
+        # A region framed on Real Earth holds Earth's measured coast the
+        # same way (world/earth_region_ground.py).
+        from .earth_region_ground import task
+        return task(world_dir, spec)
     return {"path": region_path(world_dir, spec["id"]), "digest": meta["digest"],
             "width_km": float(meta["width_km"]), "height_km": float(meta["height_km"])}
 
@@ -568,11 +712,15 @@ def drawn_height(sheet: Mapping[str, Any], y_km: np.ndarray, x_km: np.ndarray
 
 
 def hold_tile(z: np.ndarray, land: np.ndarray, window, drawing: Mapping[str, Any], *,
-              sea_level: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+              sea_level: float, strokes: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """A tile's finished ground with the drawing held on it: drawn land
     above the sea at the drawing's heights, drawn sea below it, each with
     this step's own fine detail kept. Cells beyond the sheet are the host's.
-    Returns the heights, the land and which cells changed side."""
+    Returns the heights, the land and which cells changed side. ``strokes``
+    is what the author's strokes moved, which only Earth's coast reads."""
+    if drawing.get("earth"):
+        from .earth_region_ground import hold
+        return hold(z, land, window, drawing, sea_level=sea_level, strokes=strokes)
     from . import downscale as ds
     sheet = load(drawing["path"], drawing["digest"])
     factor = int(window.factor)
@@ -589,44 +737,234 @@ def hold_tile(z: np.ndarray, land: np.ndarray, window, drawing: Mapping[str, Any
     on_land = np.maximum(sea_level + SHORE_M + height + detail, low + 0.5 * np.abs(detail))
     depth = np.minimum(SHELF_M, 2.0 + SEA_SLOPE_M_PER_KM * np.maximum(-distance_km, 0.0))
     on_sea = np.minimum(sea_level - SHORE_M - depth + 0.3 * detail, sea_level - SHORE_M)
+    lake, level = tile_lakes(sheet, window)
+    river, bed = _tile_lines(sheet, window)
+    if np.isfinite(bed).any():
+        # A drawn river's bed falls to its mouth whatever detail lies there.
+        on_land = np.where(np.isfinite(bed), np.minimum(on_land, sea_level + np.maximum(bed, SHORE_M)),
+                           on_land)
+        _run_down(bed, _down_the_beds(bed, land_d, np.zeros_like(land_d)), lowest=on_land)
+    if lake is not None:
+        import cv2
+        top = np.where(lake >= 0, sea_level + level, -np.inf)
+        around = cv2.dilate(top, np.ones((3, 3), np.uint8))
+        rim = np.isfinite(around) & (lake < 0) & ~river
+        on_land = np.where(lake >= 0, np.minimum(sea_level + height, top - LAKE_SHORE_M),
+                           np.where(rim, np.maximum(on_land, around + LAKE_SHORE_M), on_land))
     held = np.where(on, np.where(land_d, on_land, on_sea), z)
     was = np.asarray(land, dtype=bool)
     out = np.where(on, land_d, was)
     return held, out, on & (out != was)
 
 
-def tile_rivers(drawing: Optional[Mapping[str, Any]], window) -> Optional[np.ndarray]:
-    """The cells of a window a drawn river runs through, or ``None``."""
-    if not drawing:
-        return None
-    sheet = load(drawing["path"], drawing["digest"])
-    rivers = sheet.get("rivers") or []
-    if not rivers:
-        return None
+def _line_window(points: np.ndarray, sheet: Mapping[str, Any], window):
+    """The window's cells a line crosses, one cell wide, and each one's place
+    along the line's points. The whole line is walked, so every window that
+    holds a cell of it walks it alike."""
     width_km, height_km = float(sheet["width_km"]), float(sheet["height_km"])
     cell = float(window.cell_km)
-    x0 = float(window.x_km[0]) - 0.5 * cell
-    y0 = float(window.y_km[0]) + 0.5 * cell
     rows, cols = len(window.y_km), len(window.x_km)
-    mask = np.zeros((rows, cols), dtype=bool)
-    for points in rivers:
-        x, y = plane_of(*np.asarray(points, dtype=float).T, width_km, height_km)
-        for k in range(len(x) - 1):
-            span = math.hypot(x[k + 1] - x[k], y[k + 1] - y[k])
-            n = max(2, int(math.ceil(span / (0.5 * cell))) + 1)
-            t = np.linspace(0.0, 1.0, n)
-            c = np.floor((x[k] + (x[k + 1] - x[k]) * t - x0) / cell).astype(int)
-            r = np.floor((y0 - (y[k] + (y[k + 1] - y[k]) * t)) / cell).astype(int)
-            keep = (r >= 0) & (r < rows) & (c >= 0) & (c < cols)
-            mask[r[keep], c[keep]] = True
+    x, y = plane_of(points[:, 0], points[:, 1], width_km, height_km)
+    fc = (x - float(window.x_km[0])) / cell + 0.5
+    fr = (float(window.y_km[0]) - y) / cell + 0.5
+    none = (np.empty(0, dtype=int), np.empty(0, dtype=int), np.empty(0))
+    if fc.max() < 0 or fc.min() >= cols or fr.max() < 0 or fr.min() >= rows:
+        return none
+    index = np.arange(len(points), dtype=float)
+    steps = np.maximum(1, np.ceil(2.0 * np.hypot(np.diff(fc), np.diff(fr)))).astype(int)
+    at = np.r_[np.repeat(index[:-1], steps)
+               + np.concatenate([np.arange(n) / n for n in steps.tolist()]), index[-1]]
+    c = np.floor(np.interp(at, index, fc)).astype(int)
+    r = np.floor(np.interp(at, index, fr)).astype(int)
+    new = np.r_[True, (np.diff(r) != 0) | (np.diff(c) != 0)]
+    # A corner cell whose neighbours along the line touch is left out: it
+    # would be a side channel one cell long.
+    path: List[Tuple[int, int, float]] = []
+    for here in zip(r[new].tolist(), c[new].tolist(), at[new].tolist()):
+        while len(path) >= 2 and max(abs(path[-2][0] - here[0]), abs(path[-2][1] - here[1])) <= 1:
+            path.pop()
+        path.append(here)
+    r, c, at = (np.array(part) for part in zip(*path))
+    keep = (r >= 0) & (r < rows) & (c >= 0) & (c < cols)
+    return r[keep], c[keep], at[keep]
+
+
+def _tile_lines(sheet: Mapping[str, Any], window) -> Tuple[np.ndarray, np.ndarray]:
+    """The cells of a window the drawn rivers run through, and the level of
+    their beds there (metres above the sea, infinite off them)."""
+    shape = (len(window.y_km), len(window.x_km))
+    mask, bed = np.zeros(shape, dtype=bool), np.full(shape, np.inf)
+    beds = sheet.get("river_beds")
+    for points in beds or sheet.get("rivers") or []:
+        line = np.asarray(points, dtype=float)
+        r, c, at = _line_window(line, sheet, window)
+        mask[r, c] = True
+        if beds and len(r):
+            np.minimum.at(bed, (r, c), np.interp(at, np.arange(len(line)), line[:, 2]))
+    return mask, bed
+
+
+def tile_rivers(drawing: Optional[Mapping[str, Any]], window) -> Optional[np.ndarray]:
+    """The cells of a window a drawn river runs through, or ``None``."""
+    if not drawing or drawing.get("earth"):
+        return None
+    mask, _bed = _tile_lines(load(drawing["path"], drawing["digest"]), window)
     return mask if mask.any() else None
+
+
+def _down_the_beds(bed: np.ndarray, land: np.ndarray, wet: np.ndarray) -> np.ndarray:
+    """Which way each drawn river cell's water goes, as a move code into the
+    tiles' OFFSETS: to the lowest bed beside it below its own, else to the
+    sea or a lake beside it, else nowhere (-1)."""
+    from .continent_hydrology import OFFSETS
+    code = np.full(bed.shape, -1, dtype=np.int64)
+    best = np.where(np.isfinite(bed), bed, -np.inf)
+    padded = np.pad(np.where(land, bed, np.inf), 1, constant_values=np.inf)
+    water = np.pad(~land | wet, 1)
+    rows, cols = bed.shape
+    for k, (dy, dx) in enumerate(OFFSETS):
+        beside = padded[1 + dy:1 + dy + rows, 1 + dx:1 + dx + cols]
+        lower = beside < best
+        code, best = np.where(lower, k, code), np.where(lower, beside, best)
+    ends = np.isfinite(bed) & (code < 0)
+    # Straight across an edge before across a corner.
+    for k, (dy, dx) in sorted(enumerate(OFFSETS), key=lambda row: abs(row[1][0]) + abs(row[1][1])):
+        into = ends & (code < 0) & water[1 + dy:1 + dy + rows, 1 + dx:1 + dx + cols]
+        code = np.where(into, k, code)
+    return np.where(np.isfinite(bed) & land, code, -1)
+
+
+def _run_down(bed: np.ndarray, code: np.ndarray, *, lowest: Optional[np.ndarray] = None,
+              largest: Sequence[np.ndarray] = ()) -> None:
+    """Down every drawn river of a window, in place: ``lowest`` never rises
+    on the way, and each of ``largest`` never falls."""
+    from .continent_hydrology import OFFSETS
+    rows, cols = np.nonzero(code >= 0)
+    for i in np.argsort(-bed[rows, cols], kind="stable").tolist():
+        r, c = int(rows[i]), int(cols[i])
+        dy, dx = OFFSETS[int(code[r, c])]
+        rr, cc = r + dy, c + dx
+        if not (0 <= rr < bed.shape[0] and 0 <= cc < bed.shape[1]) or not np.isfinite(bed[rr, cc]):
+            continue
+        if lowest is not None and lowest[rr, cc] > lowest[r, c]:
+            lowest[rr, cc] = lowest[r, c]
+        for values in largest:
+            if values[rr, cc] < values[r, c]:
+                values[rr, cc] = values[r, c]
+
+
+def tile_lakes(sheet: Mapping[str, Any], window
+               ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
+    """Each window cell's drawn lake (its place in the sheet's list, -1 off
+    them) and that lake's level in metres above the sea; ``(None, None)``
+    where no lake reaches the window."""
+    lakes = sheet.get("lakes") or []
+    if not lakes:
+        return None, None
+    width_km, height_km = float(sheet["width_km"]), float(sheet["height_km"])
+    u, _ = sheet_of(np.asarray(window.x_km, dtype=float), 0.0, width_km, height_km)
+    _, v = sheet_of(0.0, np.asarray(window.y_km, dtype=float), width_km, height_km)
+    owner = np.full((len(v), len(u)), -1, dtype=np.int64)
+    level = np.full(owner.shape, np.nan)
+    for index, lake in enumerate(lakes):
+        if lake.get("level_m") is None:
+            continue
+        us, vs = np.asarray(lake["points"], dtype=float).T
+        rows = np.flatnonzero((v >= vs.min()) & (v <= vs.max()))
+        cols = np.flatnonzero((u >= us.min()) & (u <= us.max()))
+        if not rows.size or not cols.size:
+            continue
+        box = np.ix_(rows, cols)
+        inside = _polygon(lake["points"], u[cols], v[rows], 1.0, 1.0) & (owner[box] < 0)
+        owner[box] = np.where(inside, index, owner[box])
+        level[box] = np.where(inside, float(lake["level_m"]), level[box])
+    return (owner, level) if (owner >= 0).any() else (None, None)
+
+
+def hold_water(fields: Dict[str, Any], drawing: Mapping[str, Any], window, land: np.ndarray,
+               sea_level: float) -> None:
+    """The drawn rivers and lakes held on a tile's finished water, in place:
+    every cell a drawn river crosses is a river running down its own bed
+    with the water found beside it, every cell of a drawn lake is that lake
+    at its level, and where the author asked for only their own waters no
+    other river runs on their map (nor, once they drew lakes, any other
+    lake). Real Earth's own coast (world/earth_region_ground.py) is held the
+    way a drawing's is and draws no water: its rivers are the climate's."""
+    if drawing.get("earth"):
+        return
+    import cv2
+    sheet = load(drawing["path"], drawing["digest"])
+    ground = np.asarray(land, dtype=bool) & ~np.asarray(fields["sealed_runoff_mask"], dtype=bool)
+    drawn, bed = _tile_lines(sheet, window)
+    owner, level = tile_lakes(sheet, window)
+    if not drawn.any() and owner is None and not sheet.get("only_mine"):
+        return
+    was = river = np.asarray(fields["is_river"], dtype=bool)
+    lake = np.asarray(fields["lake"], dtype=bool)
+    if sheet.get("only_mine"):
+        river = np.zeros_like(river)
+        if sheet.get("lakes"):
+            lake = np.zeros_like(lake)
+    river = river | (drawn & ground)
+    mine = np.zeros(river.shape, dtype=bool) if owner is None else (owner >= 0) & ground
+    lake = lake | mine
+    river = river & ~mine
+    block = np.ones((3, 3), np.uint8)
+    elevation = np.array(fields["elevation"], dtype=float)
+    if mine.any():
+        top = np.where(mine, sea_level + np.nan_to_num(level), -np.inf)
+        elevation = np.where(mine, np.minimum(elevation, top - LAKE_SHORE_M), elevation)
+        rim = cv2.dilate(top, block)
+        elevation = np.where(np.isfinite(rim) & ground & ~lake & ~river,
+                             np.maximum(elevation, rim), elevation)
+        fields["lake_id"] = np.where(mine, DRAWN_LAKE_ID + owner, fields["lake_id"])
+        fields["lake_depth_m"] = np.where(mine, top - elevation, fields["lake_depth_m"])
+        if "lake_regime_id" in fields:
+            from .settled_water import REGIME_IDS
+            regime = np.asarray(fields["lake_regime_id"])
+            fields["lake_regime_id"] = np.where(mine & (regime == 0),
+                                                REGIME_IDS["small_freshwater_lake"], regime)
+    run = drawn & river & np.isfinite(bed)
+    if run.any():
+        own = np.where(run | (drawn & mine), bed, np.inf)
+        code = _down_the_beds(own, np.asarray(land, dtype=bool), lake)
+        code = np.where(run, code, -1)
+        flows = {}
+        for name in fields:
+            if name == "drainage_km2" or name.startswith("discharge_"):
+                values = np.array(fields[name], dtype=float)
+                beside = cv2.dilate(np.where(was, values, 0.0), block)
+                flows[name] = np.where(run & ~was, np.maximum(values, beside), values)
+        _run_down(own, code, lowest=elevation, largest=list(flows.values()))
+        if mine.any():
+            # A bed that enters a lake stands at its shore, not under it.
+            elevation = np.where(run & np.isfinite(rim) & (sea_level + own >= rim),
+                                 np.maximum(elevation, rim), elevation)
+        fields.update(flows)
+        fields["flow_direction"] = np.where(run, code, fields["flow_direction"])
+        if "stream_order" in fields:
+            order = np.asarray(fields["stream_order"])
+            beside = cv2.dilate(order.astype(np.float32), block)
+            fields["stream_order"] = np.where(run & (order < 1), np.maximum(beside, 1), order)
+        if "channel_regime_id" in fields:
+            # A line the ground brings no water to is a bed that runs dry.
+            regime = np.asarray(fields["channel_regime_id"])
+            fields["channel_regime_id"] = np.where(run & (regime < 1), 3, regime)
+    fields["elevation"] = elevation
+    fields["is_river"], fields["lake"] = river, lake
+    for name, off in (("lake_id", -1), ("lake_depth_m", 0.0), ("lake_regime_id", 0)):
+        if name in fields:
+            fields[name] = np.where(lake, fields[name], off)
+    for name, off in (("stream_order", 0), ("channel_regime_id", 0)):
+        if name in fields:
+            fields[name] = np.where(river, fields[name], off)
 
 
 def tile_painted(drawing: Optional[Mapping[str, Any]], window) -> Optional[Dict[str, Any]]:
     """The drawing's classes at a window's cells, as ``biomes.classify``
     follows a biome guide's, or ``None``."""
     from .map_intent import NO_READING
-    if not drawing:
+    if not drawing or drawing.get("earth"):
         return None
     sheet = load(drawing["path"], drawing["digest"])
     classes = sheet.get("classes")
@@ -790,13 +1128,17 @@ def preview_png(sheet: Mapping[str, Any], *, temp_c: float, rain_mm: float,
     shade = hill_shade(signed, km)
     rgb = rgb * np.where(small_land[..., None], (0.62 + 0.5 * shade)[..., None],
                          (0.85 + 0.25 * shade)[..., None])
-    rivers = _flow_rivers(height, small_land)
-    rgb[rivers] = (58, 110, 170)
+    if not sheet.get("only_mine"):
+        rgb[_flow_rivers(height, small_land)] = (58, 110, 170)
     image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
     draw = ImageDraw.Draw(image)
     for points in sheet.get("rivers") or []:
         line = [(u * size[0], v * size[1]) for u, v in points]
-        draw.line(line, fill=(40, 92, 160), width=2)
+        # A map of hundreds of rivers keeps the ground between them in sight.
+        draw.line(line, fill=(40, 92, 160), width=2 if len(sheet["rivers"]) <= 60 else 1)
+    for lake in sheet.get("lakes") or []:
+        draw.polygon([(u * size[0], v * size[1]) for u, v in lake["points"]],
+                     fill=(58, 110, 170), outline=(40, 92, 160))
     for city in sheet.get("cities") or []:
         x, y = city["u"] * size[0], city["v"] * size[1]
         radius = 3 if city.get("kind") == "capital" else 2
@@ -857,6 +1199,7 @@ def search(world_dir: str, size: Mapping[str, Any], sheet: Mapping[str, Any], te
     return {"size": dict(size), "label": rw.size_label(size), "reading": reading,
             "aim": aim, "drawing": sheet["digest"], "heights_given": heights_given(sheet),
             "towns": len(sheet.get("cities") or []), "rivers": len(sheet.get("rivers") or []),
+            "lakes": len(sheet.get("lakes") or []),
             "not_carried": dict(sheet.get("not_carried") or {}),
             "classes": shares, "aspect_note": note, "candidates": cards}
 

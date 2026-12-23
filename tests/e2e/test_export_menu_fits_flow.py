@@ -63,6 +63,9 @@ def test_export_labels_remain_complete(atlas_page, tmp_path, language, text_scal
             [r.left+2, (r.left+r.right)/2, r.right-2].every(x =>
               e.contains(document.elementFromPoint(x, (r.top+r.bottom)/2))));
         }""")
+        # From a list opened inside the menu, Escape goes back to the menu first.
+        page.keyboard.press('Escape')
+        expect(menu.locator('#export-all-formats')).not_to_have_attribute('open', '')
         page.keyboard.press('Escape')
         expect(menu).not_to_be_visible()
     assert not failures, format_rows(failures)
@@ -140,6 +143,11 @@ def test_export_intents_preview_the_world_and_open_the_selected_format(atlas_pag
             expect(intent.locator('img')).to_be_visible()
         intent.locator('img').evaluate('image => image.decode()')
         if mode == 'poster':
+            # A choice shows the arrow every other one has.
+            assert page.locator('#export-paper').evaluate("s => getComputedStyle(s).backgroundImage") != 'none'
+            # US Letter is 8.5 by 11 inches, not its millimetres rounded.
+            page.select_option('#export-paper', 'letter')
+            expect(plan).to_contain_text('279 × 216 mm · 3300 × 2550 px')
             page.select_option('#export-paper', 'a3')
             page.select_option('#export-orientation', 'portrait')
             page.select_option('#export-dpi', '150')

@@ -41,7 +41,7 @@ FLAT_SETTINGS = {
 }
 #: The globe's settings a flat world's climate reads too.
 SHARED_SETTINGS = ("stellar_irradiance_wm2", "year_length_days", "atmospheric_greenhouse_c",
-                   "global_mean_precip_mm")
+                   "global_mean_precip_mm", "season_strength", "season_hold")
 
 
 def requested(base_cfg, changes: Mapping[str, Any]):

@@ -52,6 +52,12 @@ BASIN_PX = 40.0
 #: and the World map's smallest level would otherwise show none or one.
 LEAST_SYSTEMS = 6
 
+#: A river the author drew (a reach's ``authored``) is drawn this many times
+#: closer: a map shows it as if its land and its basin were this many times
+#: as wide. Which rivers matter was their choice, and a map drawn river by
+#: river keeps most of them on a world sheet and all of them soon after.
+AUTHOR_CLOSER = 4.0
+
 #: How far up a river the mouth may be redrawn, and how far past the end of
 #: the course the coast is looked for, in simulation cells.
 MOUTH_REACH_CELLS = 1.0
@@ -136,6 +142,12 @@ def paper_km_per_px(km_per_mm: float) -> float:
     return float(km_per_mm) * 25.4 / 96.0
 
 
+def display_share(reach: Dict[str, Any]) -> float:
+    """What a reach's drainage and basin count for when a map chooses its
+    rivers: more for the author's own (``AUTHOR_CLOSER``)."""
+    return AUTHOR_CLOSER ** 2 if reach.get("authored") else 1.0
+
+
 def path_drainage(reach: Dict[str, Any], drainage: Optional[np.ndarray]) -> Optional[np.ndarray]:
     """The drainage area at each routed cell of a reach, if known."""
     if "path_drainage_km2" in reach:
@@ -187,7 +199,8 @@ def drawn_reaches(reaches: Iterable[Dict[str, Any]], threshold_km2: float, *,
     if threshold <= 0 and basin_km2 <= 0:
         return reaches
     shown = {}
-    systems = [reach_basin(reach, basins) for reach in reaches] if basin_km2 > 0.0 else []
+    systems = [None if basin is None else basin * display_share(reach) for reach, basin in
+               ((reach, reach_basin(reach, basins)) for reach in reaches)] if basin_km2 > 0.0 else []
     if systems:
         basin_km2 = basin_floor(systems, basin_km2)
     for index, reach in enumerate(reaches):
@@ -201,7 +214,7 @@ def drawn_reaches(reaches: Iterable[Dict[str, Any]], threshold_km2: float, *,
             continue
         # Drainage only grows downstream along a channel; a lake it passes
         # can dip it, so read it as its running maximum.
-        area = np.maximum.accumulate(area)
+        area = np.maximum.accumulate(area) * display_share(reach)
         if area[-1] < threshold:
             continue
         first = int(np.argmax(area >= threshold))

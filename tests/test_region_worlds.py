@@ -5,6 +5,7 @@ world exists, and a built region opens as a map with tiles and readings."""
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import os
 
@@ -389,6 +390,8 @@ def test_a_region_world_is_chosen_built_and_opened(small_world, monkeypatch):
     from world.jobs import JobRegistry, MemoryGate
     from world.manifest import update_manifest
     root, world = small_world
+    # Built, it gets its collection card: in this test's own data folder.
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(root.parent))
     update_manifest(str(world), {rw.MANIFEST_KEY: rw.host_record(
         rw.clean_size({"width": 140, "height": 120, "unit": "km"}), "standard",
         "a hilly coast", "auto")})
@@ -487,8 +490,26 @@ def test_a_region_world_is_chosen_built_and_opened(small_world, monkeypatch):
     picture = get("/api/worlds/world_r2/region-world/picture")
     assert picture.status == 200 and picture.body[:4] == b"\x89PNG"
     assert get("/api/worlds/world_r2/region-view", region=rid, level="ultra").status == 409
-    # Only the manifest and regions/ changed.
-    assert _hashes(world) == before
+    # What it hands to players is that region, its towns and its map.
+    from world import offline_web_map, region_share
+    sheet = region_share.home_map(str(world))
+    assert sheet.rid == rid and 140 <= sheet.width_km < 200
+    towns = rw.home_towns(str(world))
+    assert towns and all(sheet.holds(row["lon"], row["lat"]) for row in towns)
+    assert {f"regionplaces:{row['id']}" for row in region_share.own_places(str(world))} >= {
+        row["link_id"] for row in towns if row["tier"] != "village"}
+    drawn = sheet.picture("relief", 512, sheet.marks())
+    assert drawn.size == sheet.size(512)
+    size = offline_web_map.estimate(str(world))
+    assert size["max_level"] == region_share.MAX_LEVEL and size["layers"] == len(offline_web_map.LAYERS)
+    # The World Bible binds the region's picture and the region's places.
+    from world import world_bible
+    pictures = list(world_bible._atlas(str(world), None, 6371.0))
+    assert len(pictures) == 1 and pictures[0][1][:3] == b"\xff\xd8\xff"
+    # Only the manifest, its card's marker and regions/ changed.
+    marker = json.loads((world / "collection-card.json").read_text(encoding="utf-8"))
+    assert (root.parent / "world-collection" / marker["id"] / "card.json").is_file()
+    assert {k: v for k, v in _hashes(world).items() if k != "collection-card.json"} == before
     # Chosen, it is the region world, and listed as one.
     assert "world_r2" in {w["id"] for w in manager.list_worlds()}
 
@@ -796,3 +817,30 @@ def test_a_crowned_region_asks_its_own_questions_and_offers_its_own_hooks(tmp_pa
     # A question the author wrote stays, ahead of the region's own.
     lore["author_questions"].append({"id": "mine", "question": "Mine?", "canon_status": "author_canon"})
     assert [q["id"] for q in rw.scoped_lore(str(world), lore)["author_questions"]][:1] == ["mine"]
+
+
+def test_a_places_picture_beside_a_pole_shows_the_planets_own_ground():
+    """The refinement holds 90 degrees of longitude; a picture beside a pole
+    runs round more. The rest was the window's edge cells drawn on: rings
+    and a hard seam where the planet has other ground."""
+    import io
+    from PIL import Image
+    from world.config import PlanetConfig
+    fields = _planet()
+    rows, cols = fields["land"].shape
+    lat = 90.0 - (np.arange(rows) + 0.5) * 180.0 / rows
+    lon = -180.0 + (np.arange(cols) + 0.5) * 360.0 / cols
+    la, lo = np.meshgrid(lat, lon, indexing="ij")
+    land = (la > 62) & (np.abs(lo) > 100)      # only on the pole's far side
+    fields.update(land=land.astype(np.float32),
+                  elevation=np.where(land, 400.0, -3000.0).astype(np.float32))
+    pixels = 160
+    picture = Image.open(io.BytesIO(rw.refined_preview(
+        (fields, PlanetConfig()), 72.0, 0.0, 3000.0, 3000.0, pixels=pixels))).convert("RGB")
+    rgb = np.asarray(picture, dtype=int)
+    t = ((np.arange(pixels) + 0.5) / pixels - 0.5) * rw.preview_context_km(3000.0, 3000.0, 111.0)
+    pl, po = rw.inverse_laea(72.0, 0.0, *np.meshgrid(t, -t))
+    expected = rw.sample_global(np.where(land, 1.0, -1.0), pl, po) > 0
+    assert expected.mean() > 0.05
+    shown = rgb[..., 0] > rgb[..., 2]          # greens and browns against the sea's blue
+    assert (shown == expected).mean() > 0.96

@@ -1205,7 +1205,7 @@ def route_weather(world_dir: str, *, face: str = "front", **options: Any) -> Dic
             date = row.get("date", "")
             if isinstance(date, Joined) and date.parts:
                 # The date's last piece is its season (weather_year.date_label).
-                row["date"] = Joined([*date.parts[:-1], season_words("southern", local)],
+                row["date"] = Joined([*date.parts[:-1], season_words("southern", local, bool(row.get("by_light")))],
                                      date.separator)
             else:
                 row["date"] = str(date).replace("northern " + northern, "southern " + local)

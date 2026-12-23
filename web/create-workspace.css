@@ -7278,6 +7278,25 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .create-earth-card { margin-block: var(--space-2) var(--space-3); }
   .real-earth-region { display: grid; gap: var(--space-1); min-width: 0; }
   .real-earth-region select { min-width: 0; max-width: 100%; }
+  .real-earth-seasons {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: var(--space-2) var(--space-3);
+    align-items: start;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .real-earth-seasons legend { padding: 0; margin-block-end: var(--space-1); font-weight: 600; }
+  .real-earth-seasons label { display: grid; gap: var(--space-1); min-width: 0; }
+  .real-earth-seasons select, .real-earth-seasons input { width: 100%; min-width: 0; }
+  .real-earth-strength { display: flex; align-items: center; gap: var(--space-2); min-height: 2rem; }
+  .real-earth-strength output { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .real-earth-seasons p { grid-column: 1 / -1; }
+  .real-earth-seasons p:empty { display: none; }
+  .real-earth-ground { display: grid; justify-items: start; gap: var(--space-2); }
+  .real-earth-ground[hidden], .real-earth-ground [hidden] { display: none; }
   .real-earth-box { display: grid; gap: var(--space-1); margin: 0; min-width: 0; }
   .real-earth-box[hidden] { display: none; }
   .real-earth-edges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }

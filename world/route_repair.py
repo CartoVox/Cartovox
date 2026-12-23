@@ -284,7 +284,8 @@ def report_section(rows: Sequence[dict]) -> str:
 
 def write_import_report(world_dir: str, rows: Sequence[dict]) -> Optional[str]:
     """Rewrite an imported world's import_report.md: the workshop's report as
-    it was written at import, with this build's routes section after it.
+    it was written at import, with this build's account of the author's
+    rivers and lakes and of their routes after it.
 
     Rebuilt from the recipe every time, so a rebuild that mends nothing takes
     an old section away. Returns the path, or None for a world without one.
@@ -299,6 +300,7 @@ def write_import_report(world_dir: str, rows: Sequence[dict]) -> Optional[str]:
     path = os.path.join(world_dir, IMPORT_REPORT_FILE)
     if not page or not os.path.exists(path):
         return None
-    section = report_section(rows)
+    from .river_guide import ground_section
+    section = "\n".join(part for part in (ground_section(world_dir), report_section(rows)) if part)
     atomic_write_text(path, page.rstrip("\n") + "\n\n" + section if section else page)
     return path

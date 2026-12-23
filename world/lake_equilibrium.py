@@ -172,14 +172,23 @@ def _check_forcing(geometry, forcing):
     return arrays
 
 
-def _own_groups(hierarchy, z, demand, readings=None):
-    """Per node: own-cell height groups (ascending) with summed demand."""
+def _own_groups(hierarchy, z, demand, readings=None, undried=None, dry=None):
+    """Per node: own-cell height groups (ascending) with summed demand.
+
+    ``undried`` is the earlier reading (``solve_equilibrium``'s memo) with no
+    ground kept ``dry``: only hollows holding such ground are read again.
+    """
     owner = hierarchy.owner.ravel()
     cells = np.flatnonzero(owner > 0)
     if readings is not None:
         return _local_own_groups(owner, cells, z, demand, readings)
-    order = cells[np.lexsort((z[cells], owner[cells]))]
     groups = {}
+    if undried is not None:
+        changed = np.zeros(len(hierarchy.nodes) + 1, dtype=bool)
+        changed[owner[dry]] = True
+        cells = cells[changed[owner[cells]]]
+        groups = {node_id: own for node_id, own in undried[0].items() if not changed[node_id]}
+    order = cells[np.lexsort((z[cells], owner[cells]))]
     if not order.size:
         return groups
     keys = owner[order]
@@ -342,11 +351,36 @@ def _level_bodies(pools, ground):
     return [tuple(sorted(group)) for group in joined.values() if len(group) > 1]
 
 
+def _direct_runoff(geometry, runoff, receiver, routing_readings):
+    """(what runs off into each leaf hollow, what runs straight to the sea)."""
+    owner = geometry.hierarchy.owner.ravel()
+    sinks = geometry._sinks
+    if receiver is None:
+        accumulated = geometry.split_flow.accumulate(
+            runoff.reshape(geometry.elevation.shape)[None])[0].ravel()
+    else:
+        from .surface_flow import forest_accumulate
+        receiver = np.asarray(receiver, dtype=np.int64).ravel()
+        native = np.zeros(owner.size, dtype=bool)
+        native[sinks] = True
+        if receiver.shape != owner.shape or (~native & (receiver < 0)).any():
+            raise ValueError('Equilibrium routing may only end at native sinks')
+        accumulated = (forest_accumulate(receiver, runoff) if routing_readings is None
+                       else routing_readings.accumulate(receiver, runoff))
+        sinks = np.flatnonzero(receiver < 0)
+    direct = np.bincount(owner[sinks], weights=accumulated[sinks],
+                         minlength=len(geometry.hierarchy.nodes) + 1)
+    # Ocean cells are native sinks owned by node 0.
+    ocean_runoff = float(direct[0])
+    direct[0] = 0.
+    return direct, ocean_runoff
+
+
 def solve_equilibrium(geometry, forcing: AnnualForcing, *,
                       pass_through=(), receiver=None, spill_targets=None,
                       memo=None, prefer=(), level_targets=False, exits=None,
                       fills=(), fill_beside=False, group_readings=None,
-                      routing_readings=None, held_levels=None) -> LakeEquilibrium:
+                      routing_readings=None, held_levels=None, rounds=None) -> LakeEquilibrium:
     """Steady annual pools reached from dry on a prepared StorageGeometry.
 
     Demand of a wet cell is (evaporation + seepage - liquid) x area, plus the
@@ -368,7 +402,13 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
 
     ``memo`` is a dict a caller keeps while it re-solves one geometry and one
     forcing on other routings: the height groups and node demands depend on
-    neither routing nor spill targets, so they are worked out once.
+    neither routing nor spill targets, so they are worked out once. A pool
+    that takes in and lets out exactly what it did in an earlier solve, over
+    the same dry ground, is that solve's pool.
+
+    ``rounds`` is a dict a caller keeps while it re-solves one geometry,
+    forcing and ``receiver`` with other hollows passed through: what runs off
+    into each hollow is the same every time.
 
     ``group_readings`` may span successive geometries/forcings within a
     local rebuild. It retains only each hollow's own-cell height/demand
@@ -403,7 +443,12 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     leave over its outer sill. Signed water exchange accounts for makeup or
     withdrawal needed to hold a lake at that elevation.
     """
-    runoff, liquid, evaporation, seepage = _check_forcing(geometry, forcing)
+    rounds = {} if rounds is None else rounds
+    if 'forcing' not in rounds:
+        checked = _check_forcing(geometry, forcing)
+        _runoff, rain, vapour, seeping = checked
+        rounds['forcing'] = (*checked, (vapour + seeping - rain) * geometry.areas)
+    runoff, liquid, evaporation, seepage, loss_rate = rounds['forcing']
     hierarchy = geometry.hierarchy
     nodes = hierarchy.nodes
     count = len(nodes)
@@ -411,7 +456,6 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     area = geometry.areas
     land = geometry.land.ravel()
     owner = hierarchy.owner.ravel()
-    loss_rate = (evaporation + seepage - liquid) * area
     dry = np.zeros(z.size, dtype=bool)
     authored = sorted({int(node_id) for node_id in pass_through})
     for node_id in authored:
@@ -435,30 +479,16 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     # Every drop's terminal: both split branches, as the finite model routes
     # dry runoff, or the one receiver given. Water draining straight to the
     # ocean never meets a pool.
-    sinks = geometry._sinks
-    if receiver is None:
-        accumulated = geometry.split_flow.accumulate(
-            runoff.reshape(geometry.elevation.shape)[None])[0].ravel()
-    else:
-        from .surface_flow import forest_accumulate
-        receiver = np.asarray(receiver, dtype=np.int64).ravel()
-        native = np.zeros(z.size, dtype=bool)
-        native[sinks] = True
-        if receiver.shape != z.shape or (~native & (receiver < 0)).any():
-            raise ValueError('Equilibrium routing may only end at native sinks')
-        accumulated = (forest_accumulate(receiver, runoff) if routing_readings is None
-                       else routing_readings.accumulate(receiver, runoff))
-        sinks = np.flatnonzero(receiver < 0)
-    direct = np.bincount(owner[sinks], weights=accumulated[sinks], minlength=count + 1)
-    # Ocean cells are native sinks owned by node 0.
-    ocean_runoff = float(direct[0])
-    direct[0] = 0.
+    if 'direct' not in rounds:
+        rounds['direct'] = _direct_runoff(geometry, runoff, receiver, routing_readings)
+    direct, ocean_runoff = rounds['direct']
 
     key = tuple(authored)
     known = memo.get(key) if memo is not None else None
     if known is None:
         demand = np.where(dry, 0., loss_rate + runoff)
-        groups = _own_groups(hierarchy, z, demand, group_readings)
+        groups = _own_groups(hierarchy, z, demand, group_readings,
+                             memo.get(()) if memo is not None else None, dry)
         capacity = np.zeros(count + 1)  # demand with the whole subtree wet
         need = np.zeros(count + 1)      # largest demand met while rising from dry
         for node in nodes:              # children precede their parent
@@ -908,16 +938,38 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     consumed = []
     unresolved_total = []
     author_exchange = []
+    solved = {} if memo is None else memo.setdefault('pools', {})
     for node_id in sorted(active):
         node = nodes[node_id - 1]
         group = members[node_id]
         subtree = (hierarchy.cells(node_id) if len(group) == 1 else
                    np.concatenate([hierarchy.cells(member) for member in group]))
         delivered = math.fsum(float(received[member]) for member in group)
+        held_level = next((held[member][0] for member in group if member in held), None)
+        incoming = transfer_in.get(node_id, 0.)
+        outflow = transfer_out.get(node_id, 0.)
+        # Everything the pool below is worked out from, besides the ground
+        # and forcing the memo stands for.
+        reading = (group, delivered, bool(full[node_id]), held_level, incoming, outflow,
+                   np.packbits(dry[subtree]).tobytes())
+        earlier = solved.get(node_id)
+        if earlier is not None and earlier[0] == reading:
+            _reading, pool, wet, shoreline, used, unresolved, exchange = earlier
+            if wet.size:
+                depth[wet] = pool.level_m - z[wet]
+                pool_node[wet] = node_id
+                wet_fraction[wet] = 1.
+            if shoreline.size:
+                wet_fraction[shoreline] = pool.shoreline_fraction
+            pools.append(pool)
+            consumed.append(used)
+            unresolved_total.append(unresolved)
+            if held_level is not None:
+                author_exchange.append(exchange)
+            continue
         shoreline = np.empty(0, dtype=np.int64)
         fraction = 0.
         unresolved = 0.
-        held_level = next((held[member][0] for member in group if member in held), None)
         if full[node_id]:
             level = float(node.spill_m)
             used = math.fsum(float(capacity[member]) for member in group)
@@ -966,11 +1018,9 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
         if held_level is not None and not full[node_id]:
             used = evap + seep - rain + covered
             exchange = used - delivered
-        inflow_total = delivered + transfer_out.get(node_id, 0.) if full[node_id] else delivered
+        inflow_total = delivered + outflow if full[node_id] else delivered
         # Water entering the subtree from its own terminals versus other pools.
-        incoming = transfer_in.get(node_id, 0.)
         runoff_in = inflow_total - incoming - covered
-        outflow = transfer_out.get(node_id, 0.)
         pool = Pool(
             node=node_id, level_m=level, full=bool(full[node_id]),
             cells=np.sort(wet), shoreline_cells=np.sort(shoreline),
@@ -988,6 +1038,7 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
             raise ValueError(f'Equilibrium pool {node_id} does not close its annual budget')
         if outflow and not pool.full:
             raise ValueError('Only full pools may spill')
+        solved[node_id] = (reading, pool, wet, shoreline, used, unresolved, exchange)
         pools.append(pool)
         consumed.append(used)
         unresolved_total.append(unresolved)

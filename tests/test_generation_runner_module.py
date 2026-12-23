@@ -1563,6 +1563,34 @@ def test_cancel_stays_in_view_while_a_build_that_cannot_stop_runs():
     assert result["endedHidden"] is True
 
 
+def test_a_cancel_on_its_way_to_a_safe_point_keeps_its_button_stopping():
+    # The next status read used to offer Cancel run again, as if the click
+    # had been lost.
+    result = _run("""
+      const reasons=[];
+      let status={status:'running',kind:'continent_map',cancellable:true,cancel_requested:true,
+        progress:40,elapsed:9,logs:[],log_from:0,log_total:0};
+      const state={isGenerating:true,activeJobId:'w'};
+      const controller=generationRunner.create({document,state,elements,
+        interactionState:{setDisabled(button,disabled,reason){button.disabled=disabled;reasons.push(reason);}},
+        fetch:async()=>({ok:true,status:200,json:async()=>status}),setInterval,clearInterval});
+      controller.init();
+      controller.attach('w',{kind:'continent_map'});
+      const read=async()=>{for(const tick of [...timerCallbacks.values()])await tick();
+        await new Promise(done=>setTimeout(done,0));
+        return [elements.btnCancelGeneration.textContent,elements.btnCancelGeneration.disabled];};
+      (async()=>{
+        const stopping=await read();const reason=reasons.at(-1);
+        status={...status,cancel_requested:false};
+        const running=await read();
+        process.stdout.write(JSON.stringify({stopping,reason,running}));
+      })();
+    """)
+    assert result["stopping"] == ["Stopping…", True]
+    assert "next safe point" in result["reason"]
+    assert result["running"] == ["Cancel run", False]
+
+
 def test_the_reveal_holds_still_for_reduced_motion():
     css = (WEB / "generation-dock.css").read_text(encoding="utf-8")
     assert ':root[data-motion="reduced"] #generation-modal #generation-preview-image' in css
