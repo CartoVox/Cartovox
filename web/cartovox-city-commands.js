@@ -556,7 +556,9 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
  const {validateIntent,cityGround}=await import('./cartovox-city-plan.js');
  validateIntent(intent);
  const header=clone(doc.header),{plan}=header,chunks=new Map(doc.chunks);
- const next={...doc,header,chunks};
+ // A city opened from its file has its ground as files until something is planned on it.
+ const files=doc.terrainFiles;
+ const next={...doc,header,chunks,terrain:doc.terrain||fieldFromDocument(header.terrain,files.height,files.water)};
  header.intent=intent;
  if(delta.eras.length)plan.eras=clone(intent.eras);
  for(const {old,now,id} of delta.walls){
@@ -695,6 +697,10 @@ async function townRoads(doc,runner){
   authorRoad({...r,id:i?r.id+'-'+i:r.id,points},spans)));
  if(spans.length||plan.bridges)plan.bridges=spans;
  for(const p of plan.squares||[])lines.push({id:'square-'+p.id,points:[...p.ring,p.ring[0]],class:'town',width:5,kind:'outline'});
+ // A city an earlier version planned keeps the main roads, rings and bridges of its own
+ // plan; a town divided by this one has none here but the author's.
+ if(!plan.town_wards)lines.unshift(...(plan.arterials.edges||[]).filter(e=>
+  e.kind!=='author'&&!(e.kind==='outline'&&String(e.id).startsWith('square-'))));
  const prior=plan.districts.find(d=>d.id==='arterials');
  plan.districts=plan.districts.filter(d=>d.id!=='arterials');
  plan.arterials.edges=lines;
@@ -703,6 +709,17 @@ async function townRoads(doc,runner){
  const fill=await runner.fill(spec);
  plan.districts.push(districtEntry(spec,fill,{revision:(prior?.revision??-1)+1}));
  chunks.set(spec.district,fill.bytes);
+}
+
+/* Whether an earlier version planned this city: with nothing changed, this one's plan of
+   it has other districts. Asked only when an edit keeps less than half of the city, as
+   it costs a plan of its own. */
+async function plannedOtherwise(doc,runner){
+ const plan=await runner.plan(inputOf(doc));
+ if(!plan.layout)return true;
+ const old=new Map(doc.header.plan.districts.map(d=>[d.id,d]));
+ for(const spec of plan.districts)if(old.get(spec.district)?.input_hash!==await specHash(spec))return true;
+ return false;
 }
 
 async function replan(doc,command,{runner,onProgress}){
@@ -730,6 +747,13 @@ async function replan(doc,command,{runner,onProgress}){
   input.state={...(input.state||{}),people_extra:extra};
  }
  const plan=await runner.plan(input);
+ // One road drawn on a city of an earlier version laid the whole of it out anew: its
+ // walls, its castle and its quarters were other ones. Such a city is edited where the
+ // author worked, as a divided town is. Regenerating it is still a new city.
+ const own=h.plan.districts.filter(d=>d.type!=='network');
+ const local=same&&own.length>1&&own.every(d=>d.boundary)&&!['regenerate-all','rebalance-town'].includes(command.type);
+ const keepOld=()=>localPlan(doc,intent,changes(h.intent,intent),force,runner,onProgress);
+ if(local&&!plan.layout)return keepOld();
  const terrain=fieldFromDocument(plan.terrain?.meta??doc.header.terrain,plan.terrain?.height??doc.terrainFiles.height,plan.terrain?.water??doc.terrainFiles.water);
  const terrainFiles=plan.terrain?{height:plan.terrain.height,water:plan.terrain.water,...(plan.terrainBase?{base:plan.terrainBase}:{})}:doc.terrainFiles;
  if(plan.terrain&&plan.terrainBase)plan.terrain.meta.base='terrain/base.i16.gz';
@@ -757,6 +781,7 @@ async function replan(doc,command,{runner,onProgress}){
   const before=old.get(spec.district);
   kept.set(spec.district,!!before&&!force.has(spec.district)&&(locked(spec.district)||before.input_hash===await specHash(spec)));
  }
+ if(local&&[...kept.values()].filter(Boolean).length*2<kept.size&&await plannedOtherwise(doc,runner))return keepOld();
  // The author's locked features follow the ground they stand on into the new districts.
  const moved=relocateLocks(doc,plan.districts,id=>!kept.get(id),locked);
  for(const id of moved.receive)kept.set(id,false);
