@@ -67,8 +67,9 @@ def get_climate_profiles(_world_id: str, world_dir: str, query: Query,
                          _params: Mapping[str, str]) -> JsonResponse:
     try:
         from world.climate_lab import profiles
+        from world.ui_text import sidecars
         latitude, longitude = _climate_coordinates(query)
-        return JsonResponse(profiles(world_dir, latitude, longitude))
+        return JsonResponse(sidecars(profiles(world_dir, latitude, longitude)))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
@@ -269,10 +270,11 @@ def get_climate_plausibility(
     try:
         from world.climate_lab import plausibility
         from world.kept_answers import compute_settings, kept
+        from world.ui_text import sidecars
         # Kept by the saved files it is drawn from (world/kept_answers.py),
         # and the compute settings that name the kernels it uses.
         return JsonResponse(kept(world_dir, "climate-plausibility",
-                                 lambda: plausibility(world_dir),
+                                 lambda: sidecars(plausibility(world_dir)),
                                  parts=os.path.basename(world_dir),
                                  roots=(compute_settings(),)))
     except FileNotFoundError as exc:

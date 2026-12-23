@@ -1426,9 +1426,9 @@
           // Fetched after the attribution so the main answer appears at once.
           const [path, profile] = await Promise.all([
             fetchRequest(`${base}/climate-moisture-path${query}`)
-              .then(responseValue => responseValue.json()).catch(() => null),
+              .then(responseValue => responseValue.json()).then(sayAll).catch(() => null),
             fetchRequest(`${base}/climate-profiles${query}`)
-              .then(responseValue => responseValue.json()).catch(() => null),
+              .then(responseValue => responseValue.json()).then(sayAll).catch(() => null),
           ]);
           if (version !== explanationVersion || state.activeWorldId !== worldId
               || doc.getElementById?.('cell-why') !== target) return;
