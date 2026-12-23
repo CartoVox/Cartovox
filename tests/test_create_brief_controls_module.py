@@ -17,3 +17,10 @@ def test_a_control_link_leaves_the_help_mark_out_of_its_name():
       return api.links([{ control: control.id, label: 'geology' }], doc);
     ''')
     assert 'Land › Geological age</button>' in html
+
+
+def test_the_placed_climates_have_a_name_for_their_link():
+    """The link repeated the reading: "a large desert across the south" twice."""
+    page = (WEB / 'index.html').read_text()
+    box = page[page.index('id="brief-climate-zones"') - 60:][:220]
+    assert 'aria-label="Placed climates"' in box and 'data-i18n-attrs="aria-label"' in box
