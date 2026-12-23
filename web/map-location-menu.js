@@ -58,7 +58,15 @@
           event.preventDefault();
           event.stopPropagation();
           close(true);
+          return;
         }
+        const items = [...panel.children];
+        const at = items.indexOf(event.target);
+        const next = {ArrowUp: at - 1, ArrowDown: at + 1, Home: 0, End: items.length - 1}[event.key];
+        if (next == null) return;
+        event.preventDefault();
+        event.stopPropagation();
+        items[(next + items.length) % items.length].focus({preventScroll: true});
       });
       const action = doc.createElement('button');
       action.type = 'button';
@@ -79,7 +87,9 @@
         const trade = doc.createElement('button');
         trade.type = 'button';
         trade.setAttribute('role', 'menuitem');
-        trade.textContent = t('Grow trade from here');
+        trade.dataset.i18n = 'Grow trade from here';
+        trade.dataset.tip = 'Open the Chronicle to grow a trade network from this point.';
+        trade.textContent = t(trade.dataset.i18n);
         trade.onclick = async () => {
           close();
           if (world !== state.activeWorldId) return;
