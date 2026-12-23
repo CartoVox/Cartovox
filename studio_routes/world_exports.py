@@ -17,7 +17,7 @@ from studio_routes.request import resolve_world_directory
 from studio_routes.story_canvas import get_story_canvas_export
 from world.world_ids import export_stem as _stem
 from world.manifest import load_manifest, read_shared_json
-from world.ui_text import Text, error_body
+from world.ui_text import Text, error_body, sidecars
 from world.windows_safe import atomic_write_bytes, replace_file
 
 
@@ -1431,13 +1431,16 @@ def get_pdf_atlas_plan(_world_id: str, world_dir: str, query: Query,
     from world.pdf_atlas import DEFAULT_COLOUR, DEFAULT_EDGES, DEFAULT_PAGE, atlas_plan
 
     try:
-        return JsonResponse(atlas_plan(
+        plan = atlas_plan(
             world_dir,
             page=_query_value(query, "page", DEFAULT_PAGE),
             labelled=_query_value(query, "labels", "named") != "unlabelled",
             edges=_query_value(query, "edges", DEFAULT_EDGES),
             colour=_query_value(query, "colour", DEFAULT_COLOUR),
-            allow_older=query_flag(query, 'allow_older', False)))
+            allow_older=query_flag(query, 'allow_older', False))
+        if plan.get("region_book"):
+            plan["region_book"] = sidecars(plan["region_book"])
+        return JsonResponse(plan)
     except (OSError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
 

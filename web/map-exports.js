@@ -3798,7 +3798,7 @@
         const image = node('atlas-pdf-example-image');
         const [w, h] = pdfPlan.page_mm;
         image.style.aspectRatio = plate.pixels[0] >= plate.pixels[1] ? h / w : w / h;
-        const path = ['plates', plate.file].map(encodeURIComponent).join('/');
+        const path = [pdfPlan.region_book ? 'region-book' : 'plates', plate.file].map(encodeURIComponent).join('/');
         const rev = encodeURIComponent(pdfPlan.source_fingerprint || '');
         image.src = `/api/worlds/${encodeURIComponent(worldId)}/plate-preview/${path}?w=360&rev=${rev}`;
       }
@@ -3819,7 +3819,13 @@
         }
         const hasPlates = plan.available ?? Boolean(plan.plates);
         const fresh = node('atlas-pdf-freshness');
-        if (fresh) fresh.textContent = plan.freshness?.message || '';
+        // A region's book is always drawn from its map as it is.
+        const book = plan.region_book;
+        if (fresh) fresh.textContent = book ? say(book.i18n?.message, book.message) : plan.freshness?.message || '';
+        for (const id of ['atlas-pdf-older', 'atlas-pdf-older-help']) {
+          const row = node(id);
+          if (row) (row.closest?.('label') || row).hidden = Boolean(book);
+        }
         const provenance = node('atlas-pdf-provenance');
         if (provenance) provenance.textContent = [
           ...(plan.freshness?.plates || []).map(row => `${row.title || row.file}: ${row.status.replace('_', ' ')}. ${row.reason}${row.saved_at ? ` Saved ${row.saved_at}.` : ''}`),
@@ -3857,8 +3863,8 @@
         const counts = plan.counts || {};
         const sheets = node('atlas-pdf-plan-sheets');
         if (sheets) sheets.textContent = hasPlates
-          ? t('{world} world · {continent} continent · {region} regional', {
-            world: Number(counts.world || 0), continent: Number(counts.continent || 0), region: Number(counts.region || 0) })
+          ? (book ? say(book.i18n?.sheets, book.sheets) : t('{world} world · {continent} continent · {region} regional', {
+            world: Number(counts.world || 0), continent: Number(counts.continent || 0), region: Number(counts.region || 0) }))
             + ` · ${plan.labelled ? t('named') : t('without labels')}`
           : t('None');
         const size = node('atlas-pdf-plan-size');

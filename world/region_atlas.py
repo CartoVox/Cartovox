@@ -303,6 +303,13 @@ def plates(world_dir: str, rid: str, level: str, code: str = "en") -> Dict[str, 
             "algorithm": ALGORITHM, "plate_px": PLATE_PX, "plates": rows}
 
 
+def plate_file(world_dir: str, rid: str, level: str, record: Mapping[str, Any],
+               plate: Mapping[str, Any], code: str = "en") -> str:
+    """Where a plate's picture is kept for what it is drawn from now."""
+    key = _key(world_dir, rid, level, record, plate, code)
+    return os.path.join(atlas_dir(world_dir, rid, level, code), f"{plate['id']}-{key}.png")
+
+
 def plate_png(world_dir: str, rid: str, level: str, plate_id: str, *, thumb: bool = False,
               code: str = "en",
               progress: Callable[[float, str], None] = lambda *_a: None) -> str:
@@ -318,7 +325,7 @@ def plate_png(world_dir: str, rid: str, level: str, plate_id: str, *, thumb: boo
         raise PlateNotFound(f"This region's atlas has no plate {plate_id}")
     folder = atlas_dir(world_dir, rid, level, code)
     key = _key(world_dir, rid, level, record, plate, code)
-    full = os.path.join(folder, f"{plate['id']}-{key}.png")
+    full = plate_file(world_dir, rid, level, record, plate, code)
     small = os.path.join(folder, f"{plate['id']}-{key}-thumb.png")
     wanted = small if thumb else full
     with _lock(full):
@@ -340,19 +347,26 @@ def plate_png(world_dir: str, rid: str, level: str, plate_id: str, *, thumb: boo
 
 
 def _draw(world_dir: str, rid: str, level: str, record: Mapping[str, Any],
-          plate: Mapping[str, Any], target: str, progress, code: str = "en") -> Dict[str, Any]:
+          plate: Mapping[str, Any], target: str, progress, code: str = "en", *,
+          subject: Optional[RegionWindow] = None, view: Optional[str] = None,
+          layers: Optional[Sequence[str]] = None, veil=None,
+          stop: Callable[[], bool] = lambda: False) -> Dict[str, Any]:
+    """Draw one plate into ``target``. The region's PDF atlas and its players'
+    copy (world/region_book.py) draw theirs here too: with a ``subject`` that
+    holds only what may be shown, another ``view`` or fewer ``layers``, and
+    the campaign's fog as a ``veil`` (``large_maps.export``)."""
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    subject = RegionWindow(world_dir, rid, level, plate["window"], name=plate["title"])
+    subject = subject or RegionWindow(world_dir, rid, level, plate["window"], name=plate["title"])
     request = lm.clean_request({"subject": {"kind": "region", "id": rid, "level": level},
-                                "size": PLATE_PX, "format": "png", "view": _view(subject),
-                                "title": plate["title"], "text_scale": TEXT_SCALE})
+                                "size": PLATE_PX, "format": "png", "view": view or _view(subject),
+                                "layers": layers, "title": plate["title"], "text_scale": TEXT_SCALE})
     request["subtitle"] = say(plate["subtitle"], code)
     # The cartouche's own words (projection, scale units) in that language.
     request["language"] = code
     decorate = (_outline_layer(record, plate["feature"], subject)
                 if plate["kind"] in ("division", "own_region") else None)
     return lm.export(world_dir, request, target, subject=subject, decorate=decorate,
-                     progress=progress)
+                     progress=progress, veil=veil, stop=stop)
 
 
 def _thumbnail(source: str, target: str) -> None:

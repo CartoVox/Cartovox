@@ -163,6 +163,8 @@ def post_pdf_atlas(world_id: str, world_dir: str, body: Body,
         plan = atlas_plan(
             world_dir, page=page, labelled=labelled, edges=edges, colour=colour,
             allow_older=older)
+        # A region world's sheets are drawn as they are bound, never refreshed.
+        refresh = refresh and plan.get("region_book") is None
         if colour == "cmyk" and not plan["cmyk_available"]:
             from world.pdf_cmyk import UNAVAILABLE
             return JsonResponse({"error": UNAVAILABLE, "reason": "cmyk_unavailable"}, 409)
@@ -307,9 +309,16 @@ def post_player_atlas_render(world_id: str, world_dir: str, body: Body,
                              context: Context) -> JsonResponse:
     """Draw one campaign's player atlas in the background, as the author's is."""
     from world.player_handout import _campaign
-    seed, preset, error = _atlas_preconditions(world_dir)
-    if error is not None:
-        return error
+    from world.region_share import home_map
+    region = home_map(world_dir) is not None
+    if region:
+        # Its sheets are drawn from the region map, not the planet's source.
+        manifest = load_manifest(world_dir) or {}
+        seed, preset = manifest.get("seed"), str(manifest.get("preset") or "balanced")
+    else:
+        seed, preset, error = _atlas_preconditions(world_dir)
+        if error is not None:
+            return error
     try:
         campaign = _campaign(world_dir, str(body.get("campaign") or "") or None)
     except KeyError as exc:
@@ -326,7 +335,7 @@ def post_player_atlas_render(world_id: str, world_dir: str, body: Body,
         first_step=Text("Reading what the players know…"),
         runner=lambda handle: atlas_job_runners.run_player_atlas(handle, spec),
         kind="player_atlas", cancellable=True, world_dir=world_dir,
-        memory_estimate_bytes=atlas_memory_estimate(world_dir)))
+        memory_estimate_bytes=1024**3 if region else atlas_memory_estimate(world_dir)))
 
 
 def post_atlas_render_unlabelled(world_id: str, world_dir: str, _body: Body,

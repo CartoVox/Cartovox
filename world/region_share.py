@@ -173,7 +173,7 @@ def home_map(world_dir: str) -> Optional[HomeMap]:
     """The sheet of a built region world, or None. A disc keeps its own way of
     measuring its map and is left out."""
     from .disc_worlds import disc_of
-    from .region_views import describe
+    from .region_views import frame_fields
     from .region_worlds import home, home_peoples_file
     files = home_peoples_file(world_dir)
     if not files or not os.path.isfile(os.path.join(world_dir, files[0])) or disc_of(world_dir) is not None:
@@ -181,7 +181,7 @@ def home_map(world_dir: str) -> Optional[HomeMap]:
     record = home(world_dir)
     rid, level = str(record["region"]), str(record["level"])
     try:
-        return HomeMap(world_dir, rid, level, describe(world_dir, rid, level)["frame"])
+        return HomeMap(world_dir, rid, level, frame_fields(world_dir, rid, level))
     except (KeyError, ValueError, OSError):
         return None
 
