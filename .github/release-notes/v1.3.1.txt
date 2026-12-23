@@ -91,8 +91,12 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Import: river guides keep every river and lake you draw, up to 20,000 of each, even from a compressed picture. Rivers drawn on the canvas or read from GeoJSON, Azgaar and Merak files are kept the same way, and the review says how many Sketch, Quick and Full can each hold.
 - Import: "Only my rivers" now means only yours: no invented rivers, and no invented lakes once you draw some. Your own rivers appear on the map sooner as you zoom.
 - Region worlds made from your map carry its lakes and all its rivers.
+- Sculpt: move a whole island chain on continent and region maps too, even before you apply it, and in most older worlds.
+- On a two-sided disc, journeys over the Edge show their weather, and you can write scenes for journeys on the back.
 
 ## Fixes
+- A named desert, mountain range or lake keeps its name when it shrinks.
+- In small windows, panels, cards and messages on the World map no longer hide behind the top bar, and a Sculpt message never covers the Sculpt panel's buttons.
 - Imported mountains stay whole: rivers find their own way to the sea and no longer cut canyons through ranges.
 - Lakes you draw hold their water and show on every map, however small.
 - Dithered GIFs and noisy pictures no longer hang the import review.

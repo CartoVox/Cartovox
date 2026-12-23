@@ -13566,6 +13566,7 @@ class MapEditor {
     box.classList.toggle('is-problem', Boolean(problem));
     box.setAttribute('role', problem ? 'alert' : 'status');
     box.hidden = false;
+    this.placeFeedback(box);
     const words = String(msg || '').split(/\s+/).length;
     const hold = problem
       ? Math.max(8000, words * 400)
@@ -13586,6 +13587,24 @@ class MapEditor {
       box.hidden = true;
     }, undefined, 'feedback-close');
     this._feedbackTimer = this.later(close, hold);
+  }
+
+  /** Beside the open Sculptor, on its wider side, where the message would
+      otherwise lie over the panel's own buttons for its few seconds. */
+  placeFeedback(box) {
+    box.style.left = box.style.maxWidth = '';
+    const panel = document.getElementById('editor-toolbar')?.getBoundingClientRect();
+    const map = box.offsetParent?.getBoundingClientRect();
+    const own = box.getBoundingClientRect();
+    if (!panel?.width || !map || own.left >= panel.right || own.right <= panel.left
+        || own.top >= panel.bottom || own.bottom <= panel.top) return;
+    const gap = 12;
+    const before = panel.left - map.left;
+    const after = map.right - panel.right;
+    const room = Math.max(before, after) - 2 * gap;
+    if (room < 180) return;
+    box.style.maxWidth = `${Math.min(room, own.width)}px`;
+    box.style.left = `${after >= before ? panel.right - map.left + after / 2 : before / 2}px`;
   }
 
   flashProblem(msg) {
