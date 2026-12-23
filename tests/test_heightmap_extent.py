@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 from world.heightmap import heightmap_levels, heightmap_png, heightmap_pnginfo
-from world.import_workshop import inspect
-from world.shape_import import plan
+from world.import_workshop import ICE_ON_TOP_NOTE, inspect
+from world.shape_import import place_rasters, plan
 
 
 def _png(rows, columns, **said):
@@ -53,3 +53,17 @@ def test_a_sheet_world_keeps_its_own_kilometres(projection, shape):
 def test_a_cropped_or_restretched_sheet_is_not_given_the_old_size():
     sheet = {"projection": "flat_sheet", "width_km": 2400.0, "height_km": 800.0}
     assert plan("flat", 100, 200, sheet=sheet).width_km == 6000.0
+
+
+def test_ice_already_in_the_heights_is_said():
+    with_ice = inspect(_png(120, 240, ground="surface"), "h.png")
+    assert ICE_ON_TOP_NOTE in with_ice["interpretation"]["warnings"]
+    assert ICE_ON_TOP_NOTE not in (inspect(_png(120, 240, ground="bed"), "h.png")["interpretation"].get("warnings") or [])
+
+
+@pytest.mark.parametrize("shape, said", [("flat", "none of its edges meet"), ("torus", "top and bottom")])
+def test_the_report_does_not_call_another_shape_a_whole_planet(shape, said):
+    report = {"working_shape": [100, 200], "import_report": {"transformed": [
+        {"what": "Placement", "detail": "The sheet becomes the whole planet"}]}}
+    place_rasters({"report": report, "extension": ".npz", "data": b""}, plan(shape, 100, 200))
+    assert said in report["import_report"]["transformed"][0]["detail"]

@@ -187,11 +187,28 @@ def _sample(array, samples, outside):
     return result
 
 
+def _placement_words(placement: Placement) -> str:
+    """What the import report says of the ground the sheet was laid on."""
+    if placement.disc:
+        return (f"The sheet is laid on the face of a disc {placement.width_km:,.0f} km across, "
+                "with sea around it." if placement.faces == 1 else
+                "The left half of the sheet is the front of a disc and the right half its back, "
+                f"each {placement.width_km:,.0f} km across, with sea around them.")
+    size = f"{placement.width_km:,.0f} × {placement.height_km:,.0f} km"
+    edges = {"flat": "none of its edges meet",
+             "ringworld": "its left and right edges meet around the belt",
+             "torus": "its left and right edges meet, and so do its top and bottom"}[placement.shape]
+    return f"The sheet becomes the whole surface, {size}: {edges}."
+
+
 def place_rasters(preparation: dict, placement: Placement) -> None:
     """Keep every guide in register with the imported land and water."""
     report = preparation["report"]
     source_shape = tuple(report["working_shape"])
     report["shape_placement"] = placement.public()
+    for row in (report.get("import_report") or {}).get("transformed") or []:
+        if row.get("what") == "Placement":
+            row["detail"] = _placement_words(placement)
     samples = _samples(placement, source_shape)
     if samples is None:
         return

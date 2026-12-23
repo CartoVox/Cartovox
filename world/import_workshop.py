@@ -2652,6 +2652,8 @@ def heightmap_sheet(scale: Mapping[str, Any]) -> Dict[str, Any]:
         return value if np.isfinite(value) else None
 
     sheet: Dict[str, Any] = {"projection": projection}
+    if scale.get("ground") == "surface":
+        sheet["ice_on_top"] = True
     width, height = number(scale.get("width_km")), number(scale.get("height_km"))
     cell = number(scale.get("cell_m"))
     if not (width and height) and cell:
@@ -2663,6 +2665,10 @@ def heightmap_sheet(scale: Mapping[str, Any]) -> Dict[str, Any]:
     if latitude is not None and -90.0 <= latitude <= 90.0:
         sheet["latitude"] = latitude
     return sheet
+
+
+ICE_ON_TOP_NOTE = ("These heights include the ice sheets, and CartoVox will grow its own ice on top "
+                   "of them. To bring back the ground itself, export Heightmap under the ice.")
 
 
 def _extent_of_sheet(sheet: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
@@ -2908,6 +2914,8 @@ def inspect(data: bytes, filename: str = "",
         # the other warnings are read.
         result.setdefault("interpretation", {}).setdefault("warnings", []).append(
             aspect["note"])
+    if (source.get("sheet") or {}).get("ice_on_top"):
+        result.setdefault("interpretation", {}).setdefault("warnings", []).append(ICE_ON_TOP_NOTE)
     uncovered = None
     if source.get("mosaic"):
         # Several map files combined: what the picture says it is made of,
@@ -4270,6 +4278,8 @@ def prepare_generation(data: bytes, filename: str = "",
         auto_mask=kind in ("", "auto"), legend=coastline_legend(legend, guides))
     if any(step.get("op") == WHITE_SEA for step in cleaned["applied"]):
         interpretation.setdefault("warnings", []).append(WHITE_SEA_NOTE)
+    if (source.get("sheet") or {}).get("ice_on_top"):
+        interpretation.setdefault("warnings", []).append(ICE_ON_TOP_NOTE)
     reading_legend = interpretation.get("author_legend", legend)
     # Exactly the repair the preview showed: the author confirmed a continent
     # with its rivers filled in, so that is the continent generation gets.
