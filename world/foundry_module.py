@@ -18,7 +18,9 @@ from PIL import Image
 from .pin_icons import clean_colour, clean_icon, svg_file as pin_svg
 from .windows_safe import replace_file
 
-MAX_ENTRIES = 3000
+#: An ordinary world with one region in it has about 4,000 places; the importer
+#: writes them in batches.
+MAX_ENTRIES = 20_000
 MAX_MAPS = 200
 MAX_BYTES = 256 * 1024 * 1024
 SOURCES = ('city_plans', 'projection_sources', 'styles', 'codex')
@@ -381,7 +383,7 @@ def build(world_dir):
     module_id = 'cartovox-world-' + hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:16]
     entries = with_lore(build_gazetteer_index(str(root)), str(root)).get('entries') or []
     if len(entries) > MAX_ENTRIES:
-        raise ValueError('Foundry modules support up to 3,000 gazetteer entries')
+        raise ValueError(f'Foundry modules support up to {MAX_ENTRIES:,} gazetteer entries')
     name = manifest.get('name') or next((row['name'] for row in entries if row['kind'] == 'world'), root.name)
     journals, scenes, assets, warnings = [], [], {}, []
     authored = {row['id']: row for row in catalog(str(root), text=True)['entries']}
