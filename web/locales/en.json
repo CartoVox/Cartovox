@@ -41027,6 +41027,8 @@
     "{amount} wetter": "{amount} wetter",
     "{amount} wetter than Earth ({share})": "{amount} wetter than Earth ({share})",
     "{anomaly} °C against the latitude norm": "{anomaly} °C against the latitude norm",
+    "{anomaly} °C against the norm at this distance from the hub": "{anomaly} °C against the norm at this distance from the hub",
+    "{anomaly} °C against the norm of this band of the sheet": "{anomaly} °C against the norm of this band of the sheet",
     "{answered} answered · {open} without a saved answer.": "{answered} answered · {open} without a saved answer.",
     "{answered} of {total} answered · the rest left to CartoVox": "{answered} of {total} answered · the rest left to CartoVox",
     "{applied} of {count} suggestions applied": "{applied} of {count} suggestions applied",

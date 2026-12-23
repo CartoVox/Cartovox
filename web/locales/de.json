@@ -41027,6 +41027,8 @@
     "{amount} wetter": "{amount} feuchter",
     "{amount} wetter than Earth ({share})": "{amount} nasser als die Erde ({share})",
     "{anomaly} °C against the latitude norm": "{anomaly} °C gegenüber dem Breitengradmittel",
+    "{anomaly} °C against the norm at this distance from the hub": "{anomaly} °C gegenüber dem Mittel in diesem Abstand von der Nabe",
+    "{anomaly} °C against the norm of this band of the sheet": "{anomaly} °C gegenüber dem Mittel dieses Streifens der Tafel",
     "{answered} answered · {open} without a saved answer.": "Beantwortet: {answered} · Ohne gespeicherte Antwort: {open}.",
     "{answered} of {total} answered · the rest left to CartoVox": "{answered} von {total} beantwortet · der Rest CartoVox überlassen",
     "{applied} of {count} suggestions applied": "{applied} von {count} Vorschlägen angewendet",

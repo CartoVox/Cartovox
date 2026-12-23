@@ -2287,8 +2287,16 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
     elif (climate.get('ground_status') or {}).get('status') == 'unavailable':
         facts.append(_fact(Text('Ground underfoot'), climate['ground_status']['note'], DERIVED))
     if climate.get("sst_anomaly_c") is not None:
-        facts.append(_fact(Text("Sea surface anomaly"), Text("{anomaly} °C against the latitude norm",
-                                                              anomaly=_fmt(climate.get("sst_anomaly_c"), 1)), DERIVED))
+        anomaly = _fmt(climate.get("sst_anomaly_c"), 1)
+        if world.disc is not None:
+            sst = Text("{anomaly} °C against the norm at this distance from the hub",
+                       anomaly=anomaly)
+        elif world.sheet is not None:
+            sst = Text("{anomaly} °C against the norm of this band of the sheet",
+                       anomaly=anomaly)
+        else:
+            sst = Text("{anomaly} °C against the latitude norm", anomaly=anomaly)
+        facts.append(_fact(Text("Sea surface anomaly"), sst, DERIVED))
     current_from = _compass_from(climate.get("current_east"), climate.get("current_north"))
     if current_from:
         facts.append(_fact(Text("Current"), Text(

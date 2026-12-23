@@ -1,0 +1,55 @@
+"""A disc has a hub and a rim; a flat sheet has a middle. Neither has a latitude."""
+
+from __future__ import annotations
+
+import json
+
+from world import gazetteer
+
+
+def _world(directory, *, disc=False, flat=False):
+    config = {"radius_km": 6100.0, "width": 36, "height": 18, "axial_tilt_deg": 23.4}
+    if flat:
+        config.update({"world_shape": "flat", "flat_width_km": 6000.0,
+                       "flat_height_km": 3000.0, "flat_edge": "sea"})
+        (directory / "flat_world.json").write_text(json.dumps({
+            "edge": "sea", "sheet_km": [6000.0, 3000.0],
+            "grid": {"width": 36, "height": 18}}), encoding="utf-8")
+    (directory / "world_config.json").write_text(json.dumps(config), encoding="utf-8")
+    if disc:
+        (directory / "world.json").write_text(json.dumps({"id": "w1", "region_world": {
+            "region": "disc-home",
+            "disc": {"diameter_km": 2000.0, "rim_km": 1000.0, "sun": "rim",
+                     "span": "wide", "rim_deg": 70.0, "edge": "falls",
+                     "globe_radius_km": 871.723}}}), encoding="utf-8")
+        from world import disc_worlds
+        disc_worlds._CACHE.clear()
+    return gazetteer._World(str(directory))
+
+
+def _sst_words(world):
+    sections = gazetteer._climate_sections(
+        world, {"climate": {"sst_anomaly_c": -1.2}}, 40.0, 0.0)
+    said = []
+    for section in sections:
+        for fact in section.get("facts") or []:
+            said.append(str(fact.get("value") or ""))
+            said.append(str(fact.get("label") or ""))
+    return " ".join(said).lower()
+
+
+def test_a_globe_sea_anomaly_still_names_the_latitude_norm(tmp_path):
+    said = _sst_words(_world(tmp_path))
+    assert "latitude" in said
+
+
+def test_a_disc_sea_anomaly_names_the_hub_not_a_latitude(tmp_path):
+    said = _sst_words(_world(tmp_path, disc=True))
+    assert "latitude" not in said
+    assert "hub" in said
+
+
+def test_a_flat_sea_anomaly_names_the_sheet_not_a_latitude(tmp_path):
+    said = _sst_words(_world(tmp_path, flat=True))
+    assert "latitude" not in said
+    assert "sheet" in said

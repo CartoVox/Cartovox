@@ -41027,6 +41027,8 @@
     "{amount} wetter": "{amount} más húmedo",
     "{amount} wetter than Earth ({share})": "{amount} más húmedo que la Tierra ({share})",
     "{anomaly} °C against the latitude norm": "{anomaly} °C respecto a la norma de la latitud",
+    "{anomaly} °C against the norm at this distance from the hub": "{anomaly} °C respecto a la norma a esta distancia del centro",
+    "{anomaly} °C against the norm of this band of the sheet": "{anomaly} °C respecto a la norma de esta franja de la hoja",
     "{answered} answered · {open} without a saved answer.": "Con respuesta: {answered} · Sin respuesta guardada: {open}.",
     "{answered} of {total} answered · the rest left to CartoVox": "{answered} de {total} respondidas · el resto queda en manos de CartoVox",
     "{applied} of {count} suggestions applied": "{applied} de {count} sugerencias aplicadas",
