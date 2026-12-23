@@ -45,6 +45,28 @@ def test_a_crop_past_a_quarter_of_the_world_is_not_cut():
     assert Crop.around(grid, np.zeros((60, 120), dtype=bool)) is None
 
 
+def test_a_wider_crop_reaches_as_far_on_the_ground_east_and_west():
+    grid = _grid()
+    mask = np.zeros((60, 120), dtype=bool)
+    # Rows 52-54 lie at 67-73 S, where a column is a third of a row's width.
+    mask[52:55, 50:56] = True
+    crop = Crop.around(grid, mask, halo=6)
+    wider = crop.wider()
+    halo = int((wider.grid.w - 6) / 2)
+    assert (wider.row0, wider.row1) == (crop.row0, crop.row1)
+    assert halo * np.cos(grid.lat[54]) >= 6 > (halo - 2) * np.cos(grid.lat[54])
+    assert set(crop.flat.tolist()) < set(wider.flat.tolist())
+    # At low latitudes a column is as wide as a row: the halo is doubled.
+    mask = np.zeros((60, 120), dtype=bool)
+    mask[30:32, 50:56] = True
+    wider = Crop.around(grid, mask, halo=4).wider()
+    assert (wider.row0, wider.row1) == (22, 40) and wider.grid.w >= 6 + 16
+    # A crop too large to be worth cutting is none.
+    mask[20:42, 30:70] = True
+    assert Crop.around(grid, mask, halo=4) is not None
+    assert Crop.around(grid, mask, halo=4).wider() is None
+
+
 def test_the_crop_grid_is_the_world_on_those_cells():
     grid = _grid()
     mask = np.zeros((60, 120), dtype=bool)
