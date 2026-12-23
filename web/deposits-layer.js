@@ -135,6 +135,16 @@
       setStatusText(t('Placing deposits from this world’s rock, plates and rivers…'));
       loading = fetchJson().then(body => {
         if (version !== loadVersion || state.activeWorldId !== worldId) return null;
+        // A flat world's deposits are not read yet: say so, with none of the
+        // filters and buttons that would act on them.
+        const unavailable = globalThis.AtlasHelpers?.notOnFlatWorld?.(body) || '';
+        node('deposits-panel')?.classList.toggle('is-unavailable', Boolean(unavailable));
+        if (unavailable) {
+          data = null;
+          renderPins([]);
+          setStatusText(unavailable);
+          return null;
+        }
         data = { ...body, worldId };
         render();
         return data;

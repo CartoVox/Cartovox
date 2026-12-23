@@ -1294,6 +1294,7 @@
           });
           updateContinuationAvailability();
           renderStartCard();
+          ageWorld?.update();
           canvas.setAttribute('aria-disabled', String(busy));
           if (!busy) { updateUndoButtons(); renderPlateSpeed(); }
           if (busy) elements.historyRunStatus.textContent = t('Submitting the geological cycle…');

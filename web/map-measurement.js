@@ -759,6 +759,8 @@
 
       function updateUI() {
         const radius = activePlanetRadiusKm();
+        // A flat world has no radius: its plan measures say its size instead.
+        const sheet = globalThis.AtlasFlatSheet || null;
         const points = state.mapMeasurePoints || [];
         const selected = selectedMeasurement();
         const saved = measurements();
@@ -777,7 +779,9 @@
           setCopy(saved.length
             ? t('Click the map to start another measurement')
             : t('Click the map to set the start'),
-          notice || t('{radius} planet radius · Esc exits', { radius: displayUnit('distance-km', radius, 0) }));
+          notice || (sheet ? t('World {width} × {height} · Esc exits', {
+            width: displayUnit('distance-km', sheet.width_km, 0), height: displayUnit('distance-km', sheet.height_km, 0) })
+            : t('{radius} planet radius · Esc exits', { radius: displayUnit('distance-km', radius, 0) })));
         } else {
           const previewTotal = Number(fixedTotal || 0)
             + Number(liveDistance || 0);

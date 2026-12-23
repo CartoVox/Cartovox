@@ -124,14 +124,14 @@ GRID_COLUMNS = 72
 # ---------------------------------------------------------------------------
 
 def _row_spacing_km(year) -> float:
-    return math.pi * float(year.radius_km) / year.shape[0]
+    return year.cells_km()[1]
 
 
 def _distance_to_sea_km(year) -> np.ndarray:
     """Approximate distance inland, by relaxing 4-neighbour steps in km."""
     land = year.land
-    dy = _row_spacing_km(year)
-    dx = dy * np.maximum(np.cos(np.deg2rad(year.latitude_deg)), 0.05)[:, None] * 2.0 * year.shape[0] / year.shape[1]
+    across, dy = year.cells_km()
+    dx = np.maximum(across, 0.05 * across.max())[:, None]
     distance = np.where(land, np.inf, 0.0)
     for _ in range(int(min(80, math.ceil(INLAND_KM * 1.2 / (dy * 0.3))))):
         north = np.vstack((distance[:1], distance[:-1])) + dy
@@ -163,9 +163,8 @@ def _zonal_gradient(year, temperature: np.ndarray) -> np.ndarray:
 
 
 def _cell_area(year) -> np.ndarray:
-    dy = _row_spacing_km(year)
-    dx = 2.0 * math.pi * float(year.radius_km) / year.shape[1]
-    return (dy * dx * np.cos(np.deg2rad(year.latitude_deg)))[:, None] * np.ones((1, year.shape[1]))
+    across, dy = year.cells_km()
+    return (across * dy)[:, None] * np.ones((1, year.shape[1]))
 
 
 def _upsample(values: np.ndarray, shape: Tuple[int, int]) -> np.ndarray:
@@ -377,7 +376,7 @@ def _cyclone_passages(year, inland: np.ndarray) -> np.ndarray:
     from .weather_events import CYCLONE_BASE_COUNT, CYCLONE_REFERENCE_POTENTIAL, cyclone_potential
     from .weather_year import _thin_to
     from .year_diagnostics import blur
-    weights = np.cos(np.deg2rad(year.latitude_deg))[:, None] * np.ones((1, year.shape[1]))
+    weights = _cell_area(year)
     potential = np.mean([cyclone_potential(year, index / EVENT_WINDOWS)
                          for index in range(EVENT_WINDOWS)], axis=0)
     share = float((potential * weights).sum() / weights.sum())
@@ -427,7 +426,8 @@ def polar_vortex(year, temperature: List[np.ndarray]) -> Dict[str, Any]:
     """Each hemisphere's vortex strength through the year (EVENT_WINDOWS
     phases), its planetary-wave stirring and its weakenings a winter."""
     from .orbit import solar_declination
-    if year.orbit.get("illumination_mode") == "fixed":
+    # A fixed star leaves no winter night, and a flat world has no pole.
+    if year.orbit.get("illumination_mode") == "fixed" or year.flat_world:
         return {"available": False}
     spin = spin_factor(year)
     phases = np.arange(EVENT_WINDOWS) / EVENT_WINDOWS

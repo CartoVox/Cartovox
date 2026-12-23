@@ -484,7 +484,22 @@ class Engine:
         return f"the country {self._bearing(parcel)}"
 
     def _bearing(self, parcel: int) -> str:
+        """Where a parcel without a town lies, as its own world says it: the
+        degrees of a globe, km from the middle of a flat world's sheet, or km
+        from a disc's hub."""
         lat, lon = float(self.g.lat[parcel]), float(self.g.lon[parcel])
+        disc = getattr(self.g, "disc", None)
+        if disc is not None:
+            from .disc_worlds import hub_of
+            at = hub_of(disc, lat, lon)
+            face = " on the back" if at.get("face") == "back" else ""
+            return f"{at['distance_km']:,.0f} km from the hub at bearing {at['bearing_deg']:.0f}°{face}"
+        from .planar_grid import current_sheet
+        sheet = current_sheet()
+        if sheet is not None:
+            east, north = (float(v) for v in sheet.forward_km(lat, lon))
+            return (f"{abs(east):,.0f} km {'east' if east >= 0 else 'west'} and "
+                    f"{abs(north):,.0f} km {'north' if north >= 0 else 'south'} of the middle")
         ns = "N" if lat >= 0 else "S"
         ew = "E" if lon >= 0 else "W"
         return f"at {abs(lat):.0f}°{ns} {abs(lon):.0f}°{ew}"
@@ -1061,7 +1076,7 @@ class Engine:
         where = self.realms[target]["name"] if target >= 0 else f"unclaimed country {self._bearing(end)}"
         told = ([row[2] for row in realm.get("famine_tolls") or [] if row[0] == year]
                 + ([realm["lean_event"]] if realm.get("lean_year") == year and realm.get("lean_event") else []))
-        causes = [ev.cause("Famine", f"The famine of {year} killed {ev.pct(fraction)} of {realm['name']}'s people.",
+        causes = [ev.cause("Famine", f"The famine of {year} killed {ev.share_text(fraction)} of {realm['name']}'s people.",
                            "food balance", events=told[:1])]
         causes.append(ev.cause("Bread", f"The connected receiving region had covered its annual food need, "
                                f"with {spare_before:,.0f} person-years of simulated harvest surplus still available "
@@ -1567,7 +1582,7 @@ class Engine:
         realm["stability"] = max(0.0, realm["stability"] - 0.12)
         realm["plague_year"] = year
         realm["plague_event"] = plague.get("event_id")
-        self.note(r, year, "plague", f"{plague['name']} ({year}), which killed {ev.pct(rate)} of its people",
+        self.note(r, year, "plague", f"{plague['name']} ({year}), which killed {ev.share_text(rate)} of its people",
                   plague.get("event_id"))
 
     # 6b. Collapse ------------------------------------------------------

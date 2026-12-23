@@ -77,7 +77,7 @@ def view(world_dir, *, day, hour, lat, lon, layer):
                 flat_sheet=dict(width_km=grid.width_km, height_km=grid.height_km,
                                 inside=bool(grid.inside[r, c]), suns=suns),
                 local_sun_altitude_deg=suns[0]["altitude_deg"], local_sun_azimuth=suns[0]["azimuth"],
-                local_daylight_hours=flat_almanac.sun_day(sky, x, y, phase)["daylight_hours"],
+                still_sun=sky["model"] == "fixed", local_daylight_hours=flat_almanac.sun_day(sky, x, y, phase)["daylight_hours"],
                 limits=("The opposite side of the doughnut can hide the sun even when it is above the horizon."
                         if sky["model"] == "torus" else
                         "A central lamp lights the inner belt. The lighting cycle is independent of spin."

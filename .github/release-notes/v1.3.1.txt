@@ -109,6 +109,13 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
 
 ## Fixes
+- A world whose sun never moves no longer shows seasons it does not have, and doughnut worlds have their own seasons and weather year.
+- Flat worlds and discs describe themselves in their own terms: distances from the hub, and no latitude, tilt or tectonics where there are none. A disc's weather stops at its rim.
+- History pins and dated map changes stay with their place when a world is rebuilt, and you are told when a place is gone.
+- The dynasty tree follows your character pages, keeps both parents and lets you remove a member.
+- The Chronicle, its charts and the map's time strip write years in your world's calendar, and the Chronicle says when its history is older than the world.
+- Famines and migrations have their own place on the timeline, apart from wars.
+- Deep Time says when an aged world is ready to be aged again, and the 3D terrain buttons are readable again.
 - A disc world's heightmap, engine pack and print tiles stop at its rim, and its heightmap imports again as a disc of the same size.
 - A flat world's or ringworld's heightmap keeps its enclosed seas when you import it again, and level ground no longer turns into shallow lakes.
 - Projections, paper globe gores and the polyhedral sheet say why a disc or flat world cannot be unrolled, and name the exports that hold it.

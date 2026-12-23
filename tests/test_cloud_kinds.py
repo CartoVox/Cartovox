@@ -191,6 +191,9 @@ def test_a_maps_clouds_are_drawn_without_writing(tmp_path):
         def km_per_px(self):
             return 2.0
 
+        def disc(self):
+            return None
+
         def geo(self):
             points, lat, lon = _window(12.0, 10.0, 2.0, 64)
             return lat, lon

@@ -57,3 +57,19 @@ out({founded:stepYears({founded:200,present:1000},3),standing:stepYears({standin
     assert result['standing'][0] == {'from': None, 'to': 0} and result['standing'][-1]['to'] == 300
     assert result['open'][0]['from'] == 200 and result['open'][1]['from'] is None
     assert result['none'] is None
+
+
+def test_a_renamed_place_keeps_its_events_and_a_filed_founding_is_told_once(tmp_path):
+    _write(tmp_path, 'name_registry.json', {'version': 1, 'entries': {}})
+    _write(tmp_path, 'name_choices.json', {'entities': {'cities:t9': {
+        'action': 'custom', 'name': 'Highford', 'replaced': 'Newford'}}})
+    _write(tmp_path, 'historical_map.json', {'eras': [
+        {'id': 'e1', 'title': 'First', 'start_year': 0, 'end_year': 500, 'events': [
+            {'id': 'a', 'type': 'settlement', 'title': 'Arn founds Newford', 'year': 120},
+            {'id': 'b', 'type': 'war', 'title': 'The siege of Newford', 'year': 300}]}]})
+    _write(tmp_path, 'history_eras.json', {'start_year': 0, 'end_year': 500, 'towns': [
+        {'id': 't9', 'founded': 120, 'history': [[120, 'founded', 'Newford'], [300, 'sacked', 'Newford']]}]})
+    history = place_chronicle(str(tmp_path), 't9', 'Highford')
+    assert (history['founded'], history['basis']) == (120, 'living_history')
+    assert [row['title'] for row in history['events']] == [
+        'Arn founds Newford', 'The siege of Newford', 'Sacked: Newford']

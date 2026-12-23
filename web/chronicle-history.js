@@ -103,6 +103,21 @@
     };
   }
 
+  /* Where a realm's name can be read: on its capital, or a line above or
+     below it, clear of the names already written; null where it would lie
+     over one of them (the realm's ground still says its name on hover). */
+  const LABEL = {letter: 5.6, line: 12};
+  function clearSpot(taken, x, y, name) {
+    const half = name.length * LABEL.letter / 2;
+    for (const shift of [0, -LABEL.line, LABEL.line]) {
+      const at = y + shift;
+      if (taken.some(box => Math.abs(box.x - x) < box.half + half && Math.abs(box.y - at) < LABEL.line)) continue;
+      taken.push({x, y: at, half});
+      return at;
+    }
+    return null;
+  }
+
   /* The political map of one year, as SVG markup for the Chronicle overlay. */
   function politicalMarkup(eras, year, {annotations, paths, highlight = null, labels = 24} = {}) {
     if (!covers(eras, year) || !annotations) return '';
@@ -142,6 +157,7 @@
     // shows the realms that matter rather than whichever came last.
     const centres = eras.centres || [];
     const capitals = capitalsAt(eras.capitals, year);
+    const taken = [];
     const named = [...byRealm.entries()]
       .map(([realm, parcels]) => ({realm, parcels, area: parcels.reduce((sum, p) => sum + (centres[p]?.[2] || 0), 0)}))
       .sort((left, right) => right.area - left.area).slice(0, labels)
@@ -150,7 +166,9 @@
         const centre = centres[seat];
         if (!centre) return '';
         const {x, y} = annotations.projectWorld(centre[0], centre[1]);
-        return `<text class="history-realm-label" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${escape(realms[realm]?.name)}</text>`;
+        const at = clearSpot(taken, x, y, String(realms[realm]?.name || ''));
+        return at === null ? ''
+          : `<text class="history-realm-label" x="${x.toFixed(1)}" y="${at.toFixed(1)}">${escape(realms[realm]?.name)}</text>`;
       }).join('');
     const edge = highlight?.length
       ? `<path class="history-why-edge" d="${highlight.map(points => annotations.segments(points, annotations.projectWorld)
@@ -351,30 +369,46 @@
           + `<details><summary data-i18n="Route coverage">Route coverage</summary>${(transport.routes || []).map(row => `<p><strong>${escapeHtml(row.name || row.id)}</strong> · ${escapeHtml(row.kind)} · ${escapeHtml(row.omitted_reason || t('Represented in the history network.'))}</p>`).join('')}</details>`
           + '<details><summary data-i18n="Political starting assumptions">Political starting assumptions</summary><p data-i18n="Suggested relationships are optional story ideas used as initial conditions here. Authored choices retain their provenance.">Suggested relationships are optional story ideas used as initial conditions here. Authored choices retain their provenance.</p>'
           + (model.politics || []).filter(row => ['allies', 'rivals', 'disputes'].some(key => row[key]?.length)).map(row => `<p class="history-check"><strong>${escapeHtml(row.name)}</strong>`
-            + ['allies', 'rivals', 'disputes'].filter(key => row[key]?.length).map(key => `<small>${escapeHtml(provenance(row.political_sources?.[key]))} ${key}: ${escapeHtml(row[key].join(', '))}</small>`).join('') + '</p>').join('')
+            + ['allies', 'rivals', 'disputes'].filter(key => row[key]?.length).map(key => `<small>${escapeHtml(provenance(row.political_sources?.[key]))} · ${escapeHtml(t({allies: 'Allies', rivals: 'Rivals', disputes: 'Disputes'}[key]))}: ${escapeHtml(row[key].join(', '))}</small>`).join('') + '</p>').join('')
           + '</details></details>';
       }
     }
 
+    /* Why the last run is out of date, or nothing. */
+    function outOfDate() {
+      const status = data.status;
+      const reasons = (status?.has_run ? status.stale || [] : []).map(why => t({world: 'the world changed since this run', model: 'the history model changed since this run', pins: 'your pins changed since this run'}[why] || 'the saved inputs changed')).join(` ${t('and')} `);
+      return reasons ? t('Out of date: {reasons}. Run it again to update.', {reasons}) : '';
+    }
+
+    /* Read says it too: a place renamed since the run keeps its old name in
+       the run's events until the history is run again. */
+    function renderStaleNote() {
+      const text = outOfDate();
+      document.getElementById?.('chronicle-stale-note')?.classList?.toggle('hidden', !text);
+      const said = document.getElementById?.('chronicle-stale-text');
+      if (said) said.textContent = text;
+    }
+
     function renderSummary() {
       const target = el().summary;
-      if (!target) return;
       const status = data.status;
+      if (!target) return;
       if (!status?.has_run) {
         target.textContent = t('Nothing has been run.');
         return;
       }
       const params = status.params || {};
       const tempo = (status.tempos || []).find(row => row.id === params.tempo)?.label || params.tempo;
-      const stale = (status.stale || []).map(why => t({world: 'the world changed since this run', model: 'the history model changed since this run', pins: 'your pins changed since this run'}[why] || 'the saved inputs changed')).join(` ${t('and')} `);
       target.textContent = t('{span} {span|one:year|other:years} from year {start} · {tempo} · {events} {events|one:event|other:events} · {realms} {realms|one:realm|other:realms} standing at the end.', {
         span: params.span, start: calendarYear(params.start_year), tempo, events: status.event_count, realms: status.realms_alive })
-        + (stale ? ` ${t('Out of date: {reasons}. Run it again to update.', {reasons: stale})}` : '');
-      target.classList?.toggle('is-stale', Boolean(stale));
+        + (outOfDate() ? ` ${outOfDate()}` : '');
+      target.classList?.toggle('is-stale', Boolean(outOfDate()));
     }
 
     function render() {
       const e = el();
+      renderStaleNote();
       if (!e.panel) return;
       const hasWorld = Boolean(state.activeWorldId);
       if (e.run) e.run.disabled = !hasWorld || data.running;
@@ -606,6 +640,7 @@
       listen(e.span, 'input', preview);
       listen(e.start, 'input', preview);
       listen(document.getElementById('chronicle-context-run'), 'click', preview);
+      listen(document.getElementById('chronicle-stale-open'), 'click', () => document.getElementById('chronicle-context-run')?.click());
       listen(e.run, 'click', () => reviewRun(false));
       listen(e.another, 'click', () => reviewRun(true));
       listen(e.cancel, 'click', cancel);

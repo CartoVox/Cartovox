@@ -239,3 +239,53 @@ class MoonlessTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_a_sun_that_never_moves_makes_no_seasons():
+    """A planet locked to its star listed equinoxes and solstices, and its
+    weather, journeys and feasts were dated by seasons that never came."""
+    from world.calendar import date_for_day, describe, seasonless
+    locked = {"illumination_mode": "fixed", "spin_orbit_resonance": "1:1", "year_length_days": 1.0,
+              "day_length_hours": 930.0}
+    calendar = cal.build_calendar(locked)
+    assert seasonless(locked) and calendar["seasonless"]
+    assert calendar["marks"] == calendar["seasons"] == []
+    assert date_for_day(calendar, 0.4)["season"] is None
+    said = " ".join(describe(calendar))
+    assert "no seasons" in said and "through the seasons" not in said
+    turning = {"illumination_mode": "rotating"}
+    assert not seasonless(turning) and len(cal.build_calendar(turning)["seasons"]) == 4
+
+
+def test_a_tilted_doughnut_has_its_seasons_and_a_ring_none():
+    from world.calendar import seasonless
+    doughnut = {"world_shape": "flat", "flat_edge": "torus", "flat_season_swing": 0.0,
+                "axial_tilt_deg": 23.44, "year_length_days": 100.0}
+    assert [row["day_of_year"] for row in cal.build_calendar(doughnut)["marks"]] == [0.0, 25.0, 50.0, 75.0]
+    assert not seasonless(doughnut) and seasonless({**doughnut, "axial_tilt_deg": 0.0})
+    ring = {"world_shape": "flat", "flat_edge": "ring", "flat_season_swing": 0.0}
+    assert seasonless(ring) and cal.build_calendar(ring)["seasonless"]
+    lamp = {"world_shape": "flat", "flat_sun": "fixed"}
+    assert seasonless(lamp) and not seasonless({**lamp, "flat_sun": "circling"})
+
+
+def test_a_journey_is_offered_no_season_where_there_is_none(tmp_path):
+    import json
+    from world.travel_settings import season_choices
+    for name, mode, count in (("locked", "fixed", 1), ("turning", "rotating", 5)):
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / "world_config.json").write_text(json.dumps({"illumination_mode": mode}))
+        assert len(season_choices(str(folder))) == count
+
+
+def test_a_ring_whose_lamp_bobs_or_whose_plane_tilts_keeps_its_seasons(monkeypatch):
+    from world import ring_system
+    from world.calendar import seasonless
+    ring = {"world_shape": "flat", "flat_edge": "ring", "flat_season_swing": 0.0}
+    assert not seasonless({**ring, "ring_lamp_swing_deg": 12.0})
+    system = {"star": {"light_source": "central"}, "rings": []}
+    monkeypatch.setattr(ring_system, "system_for_ring_dir", lambda _dir: ("", system, {"id": "a"}))
+    monkeypatch.setattr(ring_system, "resolve_ring", lambda _system, _id: {"id": "a", "plane": {"tilt_deg": 30.0}})
+    assert not seasonless(ring, "somewhere")
+    assert "seasonless" not in cal.build_calendar(ring, world_dir="somewhere")

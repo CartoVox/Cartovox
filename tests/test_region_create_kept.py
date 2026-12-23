@@ -27,7 +27,7 @@ def _run(script):
 def test_a_disc_and_a_region_each_keep_their_own_planet_and_step():
     result = _run("""
       const now = 1_000_000_000;
-      let sheets = api.keepSheet({}, 'disc', { worldId: 'disc-a', key: '["k"]', at: now, step: 'build', chosen: 0 });
+      let sheets = api.keepSheet({}, 'disc', { worldId: 'disc-a', key: '["k"]', at: now, step: 'build', chosen: 0, seed: 77 });
       sheets = api.keepSheet(sheets, 'region', { worldId: 'host-b', key: '["r"]', at: now, step: 'describe' });
       // Stored as JSON and read back, as localStorage holds it.
       sheets = JSON.parse(JSON.stringify(sheets));
@@ -40,7 +40,7 @@ def test_a_disc_and_a_region_each_keep_their_own_planet_and_step():
       };
     """)
     assert result["disc"] == {"worldId": "disc-a", "key": '["k"]', "at": 1_000_000_000,
-                              "step": "build", "chosen": 0}
+                              "seed": 77, "step": "build", "chosen": 0}
     # A step with nothing to show again opens on the planet's candidates.
     assert result["region"]["worldId"] == "host-b" and result["region"]["step"] == "candidates"
     assert result["region"]["chosen"] is None
@@ -73,6 +73,9 @@ def test_the_sheet_searches_a_kept_planet_again_and_forgets_it_once_built():
     # The kept planet is searched, never built: no host is asked for.
     assert "search(inputs(), { quiet: true })" in revive
     assert "/api/region-world/host" not in revive
+    # Its Build step shows the detail and the estimate once the plan is read.
+    read_plan = source[source.index("async function readPlan()"):source.index("let appliedWords")]
+    assert "if (chosen) renderBuildFacts();" in read_plan
     # Kept in the sheet's own remembered choices, cleared when it becomes a world.
     assert "rolled, sheets: keepShown()" in source
     built = source[source.index("// A finished region world starts this sheet afresh"):]

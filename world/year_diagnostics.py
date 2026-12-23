@@ -63,13 +63,19 @@ def available(year, layer):
     return all(k in year.diagnostics for k in SPECS[layer][5])
 
 
-def gradient(values, radius_km):
-    """East/north gradient with a wrapped seam and no pole-to-pole stencil."""
+def gradient(values, radius_km, sheet=None):
+    """East/north gradient with a wrapped seam and no pole-to-pole stencil.
+    ``sheet`` is a flat world's (world/planar_grid.py), whose rows do not
+    narrow towards a pole."""
     h, w = values.shape
-    lat = np.deg2rad(90. - (np.arange(h) + .5) * 180. / h)
-    dx = radius_km * 1000 * 2 * np.pi / w * np.maximum(np.cos(lat), .02)
+    if sheet is not None:
+        dx, dy = sheet.dx_km(w) * 1000 * np.ones(h), sheet.dy_km(h) * 1000
+    else:
+        lat = np.deg2rad(90. - (np.arange(h) + .5) * 180. / h)
+        dx = radius_km * 1000 * 2 * np.pi / w * np.maximum(np.cos(lat), .02)
+        dy = radius_km * 1000 * np.pi / h
     east = (np.roll(values, -1, 1) - np.roll(values, 1, 1)) / (2 * dx[:, None])
-    north = -np.gradient(values, radius_km * 1000 * np.pi / h, axis=0)
+    north = -np.gradient(values, dy, axis=0)
     return east, north
 
 
@@ -115,17 +121,18 @@ def field(year, layer, phase):
         return np.where(~year.land, 3., np.where(d['lake'] > 0, 2., np.where(d['is_river'] > 0, 1., 0.)))
     if layer == 'coastal_wind':
         land = blur(year.land.astype(float))
-        east, north = gradient(land, year.radius_km)
+        east, north = gradient(land, year.radius_km, year.sheet)
         norm = np.hypot(east, north)
         return np.where((land > .02) & (land < .98) & (norm > 1e-12),
                         (u * east + v * north) / np.maximum(norm, 1e-12), np.nan)
     if layer == 'exposure':
         height = np.maximum(d['elevation'], 0.)
-        east, north = gradient(height, year.radius_km)
+        east, north = gradient(height, year.radius_km, year.sheet)
         lift = np.clip((u * east + v * north) / .25, -1., 1.)
         rows, cols = np.indices(year.shape, dtype=float)
         upwind = height.copy()
-        ux=u*year.shape[1]/(2*year.shape[0]*np.maximum(np.cos(np.deg2rad(year.latitude_deg[:,None])),.02))
+        across, down = year.cells_km()
+        ux = u * down / np.maximum(across, .02 * across.max())[:, None]
         travel=np.maximum(np.hypot(ux,v),.1)
         # Directional samples at this diagnostic grid; longitude wraps only.
         for n in range(1, 9):

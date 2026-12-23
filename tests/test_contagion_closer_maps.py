@@ -32,7 +32,8 @@ def test_region_contagion_uses_region_towns_roads_and_harbours(tmp_path, monkeyp
         "places": [
             {"id": "p_port", "name": "Saltport", "class": "town", "lat": 10.0, "lon": 10.0, "at": [0.2, 0.4], "port": True, "population": 1200, "division": {"name": "Northmarch"}},
             {"id": "p_vil", "name": "Millbrook", "class": "village", "lat": 10.3, "lon": 10.4, "at": [0.5, 0.5], "port": False, "population": 260, "division": {"name": "Northmarch"}},
-            {"id": "p_isle", "name": "Gullhaven", "class": "village", "lat": 10.8, "lon": 11.2, "at": [0.8, 0.7], "port": True, "population": 340, "division": {"name": "Isles"}},
+            {"id": "p_isle", "name": "Gullhaven", "class": "village", "lat": 10.8, "lon": 11.2, "at": [0.8, 0.7], "port": True, "population": 340, "division": "rd-province-1",
+             "realm": {"id": "C1", "index": 0, "name": "Isle Crown"}},
         ],
         "roads": [
             {"id": "r1", "rank": "road", "endpoints": ["p_port", "p_vil"], "length_km": 42.0},
@@ -48,6 +49,8 @@ def test_region_contagion_uses_region_towns_roads_and_harbours(tmp_path, monkeyp
     places_out = contagion.closer_places(str(wdir), "region:reg1:standard")
     assert places_out["scope"] == "region"
     assert [p["id"] for p in places_out["places"]] == ["p_port", "p_vil", "p_isle"]
+    # A saved place names its realm in a record: its name is said, not the record.
+    assert [p["realm"] for p in places_out["places"]] == ["Northmarch", "Northmarch", "Isle Crown"]
 
     sim = contagion.simulate(str(wdir), {
         "kind": "plague", "origin": "p_port", "carrier": "caravan", "season": "midsummer",

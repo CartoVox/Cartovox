@@ -736,6 +736,70 @@ def _follow_campaign_table(campaign: Dict[str, Any], fates: Fates,
     return changed
 
 
+def _history_fate(fates: Fates, ident: Any) -> Tuple[str, Any, str, str]:
+    """``(fate, id now, bucket, number)`` of a settlement (``s1``) or a realm
+    as lore files it (``realm_4``, the names' ``C4``)."""
+    realm = re.fullmatch(r"realm_(\d+)", str(ident or ""))
+    if realm:
+        number = f"C{realm.group(1)}"
+        fate, new = fates.of("realms", number)
+        return fate, (f"realm_{new[1:]}" if new is not None else None), "realms", number
+    if isinstance(ident, str) and re.fullmatch(ID_PATTERNS["cities"], ident):
+        return (*fates.of("cities", ident), "cities", ident)
+    return "keep", ident, "", str(ident or "")
+
+
+def _follow_history(world_dir: str, fates: Fates, moved: Callable[..., None],
+                    released_entry: Callable[..., None], write: Callable[[str, Any], None]) -> None:
+    """The author's history follows its places: the pins of Living History and
+    a Chronicle event's dated map changes name settlements and realms by id.
+    Left as they were, "Zhar'Azoth is renamed in 40" renamed whichever town
+    took its number. One whose place is gone is taken out and listed."""
+    def follow(record: Dict[str, Any], keys: Tuple[str, ...]) -> Tuple[bool, List[Tuple[str, str]]]:
+        changed, gone = False, []
+        for key in keys:
+            fate, new, bucket, number = _history_fate(fates, record.get(key))
+            if fate == "move":
+                record[key], changed = new, True
+                moved(bucket, number, fates.of(bucket, number)[1])
+            elif fate == "release":
+                gone.append((bucket, number))
+        return changed, gone
+
+    pins = _read(os.path.join(world_dir, "history_pins.json"))
+    if isinstance(pins, dict) and isinstance(pins.get("pins"), list):
+        changed, kept = False, []
+        for pin in pins["pins"]:
+            touched, gone = follow(pin, ("realm", "other", "settlement")) if isinstance(pin, dict) else (False, [])
+            changed = changed or touched or bool(gone)
+            for bucket, number in gone:
+                released_entry("history_pin", bucket, number)
+            if not gone:
+                kept.append(pin)
+        if changed:
+            write("history_pins.json", {**pins, "pins": kept})
+
+    chronicle = _read(os.path.join(world_dir, "historical_map.json"))
+    if not isinstance(chronicle, dict):
+        return
+    changed = False
+    lines = [chronicle, *(row for row in chronicle.get("branches") or [] if isinstance(row, dict))]
+    for event in (event for line in lines for era in line.get("eras") or [] if isinstance(era, dict)
+                  for event in era.get("events") or [] if isinstance(event, dict)):
+        kept = []
+        for row in event.get("state_changes") or []:
+            touched, gone = follow(row, ("target_id", "realm_id")) if isinstance(row, dict) else (False, [])
+            changed = changed or touched or bool(gone)
+            for bucket, number in gone:
+                released_entry("chronicle", bucket, number, owner=str(event.get("title") or "")[:160])
+            if not gone:
+                kept.append(row)
+        if len(kept) != len(event.get("state_changes") or []):
+            event["state_changes"] = kept
+    if changed:
+        write("historical_map.json", chronicle)
+
+
 def _given_names(world_dir: str) -> Dict[Tuple[str, str], str]:
     """The author's own name for each place, by bucket and id."""
     given: Dict[Tuple[str, str], str] = {}
@@ -1019,6 +1083,7 @@ def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
         if changed:
             write(name, data)
 
+    _follow_history(world_dir, fates, moved, released_entry, write)
     report["scenes"] = _scene_moves(world_dir, fates, released_entry, moved)
     # A town's city follows its number (world/city_world.py); planned here,
     # its folder moved after the commit, as the scene links are.

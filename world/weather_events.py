@@ -40,7 +40,7 @@ import numpy as np
 
 from .ui_text import Text, unavailable_note
 from .weather_year import (
-    DEFAULT_STEPS, PHASE_ZERO_SOLAR_LONGITUDE_DEG, YearData, blended_field, date_label,
+    DEFAULT_STEPS, YearData, blended_field, date_label,
     load_year, normalise_steps, season_blend, step_date, storm_index,
 )
 
@@ -138,15 +138,9 @@ class DayClock:
     """Converts between the solver's phase and the world's calendar day."""
 
     def __init__(self, year: YearData, samples: int = 720):
-        from .calendar import day_for_solar_longitude
         self.year_days = float(year.orbit["year_length_days"])
         phases = np.linspace(0.0, 1.0, samples, endpoint=False)
-        days = np.array([
-            day_for_solar_longitude(
-                (PHASE_ZERO_SOLAR_LONGITUDE_DEG + 360.0 * p) % 360.0,
-                self.year_days, year.orbit["orbital_eccentricity"],
-                year.orbit["periapsis_phase_deg"])
-            for p in phases])
+        days = np.array([year.day_for_phase(p) for p in phases])
         # Unwrap so days rise monotonically with phase.
         unwrapped = days.copy()
         for index in range(1, samples):
@@ -200,8 +194,8 @@ def _value_at(year: YearData, field: str, phase: float, row: int, col: int
 
 
 def _area_weights(year: YearData) -> np.ndarray:
-    weights = np.cos(np.deg2rad(year.latitude_deg))[:, None]
-    return np.repeat(weights, year.shape[1], axis=1)
+    across, _down = year.cells_km()
+    return np.repeat((across / across.max())[:, None], year.shape[1], axis=1)
 
 
 def frontal_potential(year: YearData, phase: float, sea_offset: float = 0.0
