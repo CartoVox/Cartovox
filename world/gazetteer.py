@@ -1487,7 +1487,7 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
     demonyms = names.get("demonyms") or {}
 
     entries.append(_entry("world", "world", world.world_name,
-                          "the world, its sky and its calendar" if world.sheet is not None
+                          "the world, its sky and its calendar" if world.sheet is not None or world.config.get("world_shape") == "disc"
                           else "the planet, its sky and its calendar"))
     for fid, point in world.extremes.items():
         if point:
@@ -2491,13 +2491,7 @@ def _seasons(world: _World, lat: Any, lon: Any, cell: Optional[dict]) -> List[di
     if getattr(world, "_illumination", None) is None:
         world._illumination = illumination_for_world(world)
     lo = _num(lon)
-    # A disc's sun rides over its climate's latitudes, not its hidden
-    # globe's (world/disc_shape.py climate_lat_deg).
-    sun_la = la
-    if world.config.get("world_shape") == "disc":
-        from types import SimpleNamespace
-        from .disc_shape import climate_lat_deg
-        sun_la = float(climate_lat_deg(la, SimpleNamespace(**world.config)))
+    sun_la = _sun_latitude(world, la)
     fixed = (fixed_daylight(world._illumination, sun_la, lo, day_hours)
              if lo is not None else None)
     rows = []
@@ -2560,6 +2554,16 @@ def _seasons(world: _World, lat: Any, lon: Any, cell: Optional[dict]) -> List[di
         row["notes"] = notes
         rows.append(row)
     return rows
+
+
+def _sun_latitude(world: _World, lat: float) -> float:
+    """The latitude whose sun stands over a place: on a disc its climate's,
+    not its hidden globe's (world/disc_shape.py climate_lat_deg)."""
+    if world.config.get("world_shape") != "disc":
+        return lat
+    from types import SimpleNamespace
+    from .disc_shape import climate_lat_deg
+    return float(climate_lat_deg(lat, SimpleNamespace(**world.config)))
 
 
 def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
@@ -2642,6 +2646,8 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
     tilt = (None if _saved_tilt(planet, cfg) is None
             else season_tilt(planet, cfg))
     la = _num(lat)
+    if la is not None:
+        la = _sun_latitude(world, la)
     from .config import rotation_sign
     if rotation_sign(cfg) < 0:
         turned = _saved_tilt(planet, cfg)
@@ -6492,7 +6498,21 @@ def _world_dossier(world: _World) -> Dict[str, Any]:
     planet = summary.get("planet") or {}
     classification = summary.get("classification") or {}
     flat = summary.get("flat_world") if world.sheet is not None else None
-    dossier = _base("world", "world", world.world_name, str(classification.get("name") or "")
+    # A disc's page is its disc's, read as World facts reads it: never the
+    # radius, the land or the depths of the hidden globe it is drawn from.
+    from .disc_worlds import disc_of
+    disc = disc_of(world.dir)
+    if disc is not None:
+        from .world_facts import world_facts
+        try:
+            own = world_facts(world.dir)["planet"]
+        except (OSError, ValueError, KeyError):
+            own = {}
+        planet = {**planet, "land_fraction": (_num(own.get("land_share")) or 0.0) / 100.0,
+                  "land_area_km2": own.get("land_km2"), "highest_point_m": own.get("highest_m"),
+                  "deepest_point_m": own.get("deepest_m")}
+    dossier = _base("world", "world", world.world_name,
+                    Text("the world") if disc is not None else str(classification.get("name") or "")
                     or (Text("the world") if flat else Text("the planet")))
     dossier["edit"] = {"lore_new": "world"}
     heights = _fact(Text("Highest and deepest"), Text("{high} above the sea, {deep} below", high=_m(planet.get("highest_point_m")),
@@ -6506,6 +6526,12 @@ def _world_dossier(world: _World) -> Dict[str, Any]:
                                  area=_km2(planet.get("land_area_km2"))), MEASURED),
         heights,
     ] if flat else [
+        _fact(Text("Kind of world"), Text("Disc world"), DERIVED),
+        _fact(Text("Size"), Text("{size} across", size=_km(disc["diameter_km"])), MEASURED),
+        *([_fact(Text("Land"), Text("{share} of the surface, {area}", share=_pct(planet["land_fraction"]),
+                                    area=_km2(planet["land_area_km2"])), MEASURED), heights] if own else []),
+        _fact(Text("Gravity"), f"{_fmt(planet.get('gravity_ms2'), 1)} m/s²", MEASURED),
+    ] if disc is not None else [
         _fact(Text("Kind of world"), f"{classification.get('name')} — {classification.get('summary')}".strip(" —"), DERIVED),
         _fact(Text("Size"), Text("radius {radius}, {around} around", radius=_km(planet.get("radius_km")),
                                  around=_km(planet.get("circumference_km"))), MEASURED),
@@ -6517,18 +6543,21 @@ def _world_dossier(world: _World) -> Dict[str, Any]:
         _fact(Text("Gravity"), f"{_fmt(planet.get('gravity_ms2'), 1)} m/s²", MEASURED),
         _fact(Text("Tilt"), _tilt_words(planet, bool(world.calendar.get("seasonless"))), DERIVED),
     ]
-    dossier["sections"].append(_section("planet", Text("The world") if flat else Text("The planet"), facts))
+    dossier["sections"].append(_section("planet", Text("The world") if flat or disc is not None else Text("The planet"), facts))
     from .ring_system import system_for_ring_dir
     ring_parent = system_for_ring_dir(world.dir)
     if ring_parent is not None:
         sys_root, sys_doc, _ring_row = ring_parent
         dossier["sections"].insert(0, _ring_system_dossier_section(sys_root, sys_doc))
+    from .region_worlds import window_test
+    on_disc = window_test(world.dir) if disc is not None else None
     for fid, point in world.extremes.items():
-        if point:
+        if point and (on_disc is None or on_disc(point.get("lat"), point.get("lon"))):
             label, subtitle, _aliases = _extreme_words(fid, point)
             dossier["related"].append({"id": f"extremes:{fid}", "name": label,
                                        "kind": "extremes", "relation": subtitle})
-    dossier["sections"].append(_sky(world, 0.0, None))
+    # No one noon stands for a disc: its sun is lower ring by ring.
+    dossier["sections"].append(_sky(world, None if disc is not None else 0.0, None))
     from .analysis import CONTINENT_MIN_AREA_KM2, published_features
     published = published_features(summary)
     counts = [

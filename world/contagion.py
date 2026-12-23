@@ -44,6 +44,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 
+from .region_worlds import surface_km
 from .travel_settings import APPROACH_WALK, MODES, SEASONS, season_choices
 from .ui_text import Text, say
 
@@ -415,13 +416,6 @@ _REGION_TIER_LABEL = {
 }
 
 
-def _haversine_km(lat0: float, lon0: float, lat1: float, lon1: float, radius_km: float = 6371.0) -> float:
-    p0, p1 = math.radians(lat0), math.radians(lat1)
-    dp, dl = p1 - p0, math.radians(lon1 - lon0)
-    s = math.sin(dp / 2.0) ** 2 + math.cos(p0) * math.cos(p1) * math.sin(dl / 2.0) ** 2
-    return 2.0 * radius_km * math.asin(math.sqrt(min(max(s, 0.0), 1.0)))
-
-
 def _resolve_region_subject(world_dir: str, subject: str) -> Optional[Tuple[str, str]]:
     if subject == "region":
         try:
@@ -451,6 +445,7 @@ def _region_network(world_dir: str, rid: str, level: str, carrier: str, season: 
     mode_spec = rt.MODES.get(rmode, rt.MODES["foot"])
     sky = rt.world_sky(world_dir)
     always = rt.always_day(world_dir)
+    apart = surface_km(world_dir)
 
     towns: List[Dict[str, Any]] = []
     by_id: Dict[str, int] = {}
@@ -461,7 +456,8 @@ def _region_network(world_dir: str, rid: str, level: str, carrier: str, season: 
         if not (pop > 0 and math.isfinite(pop)):
             pop = TIER_PEOPLE.get(tier, 220.0)
         div = p.get("division")
-        realm = str(div.get("name") if isinstance(div, Mapping) else (p.get("realm") or div or "")).strip() or None
+        realm = div if isinstance(div, Mapping) else (p.get("realm") or div or "")
+        realm = str(realm.get("name") if isinstance(realm, Mapping) else realm).strip() or None
         pid = str(p["id"])
         by_id[pid] = idx
         towns.append({
@@ -499,7 +495,7 @@ def _region_network(world_dir: str, rid: str, level: str, carrier: str, season: 
         kph = float(speeds.get(rank, open_kph)) if rmode != "boat" else boat_kph
         km = float(road.get("length_km") or 0.0)
         if not (km > 0 and math.isfinite(km)):
-            km = _haversine_km(towns[ia]["lat"], towns[ia]["lon"], towns[ib]["lat"], towns[ib]["lon"])
+            km = apart(towns[ia]["lat"], towns[ia]["lon"], towns[ib]["lat"], towns[ib]["lon"])
         days = max(SAME_CELL_DAYS, km / max(0.5, kph * land_hours))
         land_links[pair] = min(days, land_links.get(pair, math.inf))
 
@@ -513,7 +509,7 @@ def _region_network(world_dir: str, rid: str, level: str, carrier: str, season: 
             for j in range(len(towns)):
                 if i == j:
                     continue
-                km = _haversine_km(towns[i]["lat"], towns[i]["lon"], towns[j]["lat"], towns[j]["lon"])
+                km = apart(towns[i]["lat"], towns[i]["lon"], towns[j]["lat"], towns[j]["lon"])
                 if km < best_km:
                     best_km, best_j = km, j
             if best_j >= 0:
@@ -526,7 +522,7 @@ def _region_network(world_dir: str, rid: str, level: str, carrier: str, season: 
     for pi in range(len(ports)):
         for pj in range(pi + 1, len(ports)):
             ia, ib = ports[pi], ports[pj]
-            km = _haversine_km(towns[ia]["lat"], towns[ia]["lon"], towns[ib]["lat"], towns[ib]["lon"])
+            km = apart(towns[ia]["lat"], towns[ia]["lon"], towns[ib]["lat"], towns[ib]["lon"])
             days = max(SAME_CELL_DAYS, (km * 1.15) / max(1.0, ship_kph * ship_hours))
             sea_links[(min(ia, ib), max(ia, ib))] = days
 
@@ -580,6 +576,7 @@ def _continent_network(world_dir: str, number: int, carrier: str, season: str) -
     ]
 
     # Incorporate any extra settlements from the continent's saved places.json.
+    apart = surface_km(world_dir)
     try:
         rec = read_json(cp.record_path(world_dir, number), {}) or {}
         seen_names = {t["name"].casefold() for t in towns}
@@ -606,8 +603,8 @@ def _continent_network(world_dir: str, number: int, carrier: str, season: str) -
                 "modes": [],
                 "population": float(p.get("population") or 220.0),
             })
-            best_j = min(range(idx), key=lambda j: _haversine_km(plat, plon, towns[j]["lat"], towns[j]["lon"]))
-            km = _haversine_km(plat, plon, towns[best_j]["lat"], towns[best_j]["lon"])
+            best_j = min(range(idx), key=lambda j: apart(plat, plon, towns[j]["lat"], towns[j]["lon"]))
+            km = apart(plat, plon, towns[best_j]["lat"], towns[best_j]["lon"])
             links.append((best_j, idx, max(SAME_CELL_DAYS, km / max(5.0, walk_km_day)), "land"))
     except Exception:  # noqa: BLE001
         pass

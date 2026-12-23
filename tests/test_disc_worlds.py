@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import os
 
 import numpy as np
 import pytest
@@ -801,3 +802,62 @@ def test_a_discs_memory_never_falls_with_more_detail_or_a_larger_disc():
         previous = peaks
     standard = dw.plan(dw.clean_disc({"size": "2000km"}), room)["levels"]["standard"]["estimate"]
     assert 0.85 < 9.85e9 / standard["peak_bytes"] < 1.0
+
+
+def test_a_discs_places_are_told_and_measured_on_the_disc_not_on_an_earth(tmp_path):
+    """A disc's globe is far smaller than Earth: read at Earth's radius, most
+    of the disc's own towns lay "outside" it and vanished from its Compendium,
+    and the Contagion map put them seven times too far apart."""
+    import json
+    from world import region_peoples as rp
+    from world.region_worlds import surface_km, window_test
+    disc = _disc_world(tmp_path, "rim")
+    config = json.loads((tmp_path / "world_config.json").read_text())
+    (tmp_path / "world_config.json").write_text(json.dumps(
+        {**config, "radius_km": disc["globe_radius_km"], "world_shape": "disc"}))
+    (tmp_path / "world.json").write_text(json.dumps({"id": "w1", "name": "Disc", "region_world": {
+        "disc": disc, "region": "r559eb2f084", "level": "standard", "centre": [90.0, 0.0],
+        "size": {"width_km": 2111.0, "height_km": 2111.0}}}))
+    rp_path = rp.peoples_path(str(tmp_path), "r559eb2f084", "standard")
+    os.makedirs(os.path.dirname(rp_path), exist_ok=True)
+    with open(rp_path, "w", encoding="utf-8") as handle:
+        json.dump({"places": [], "divisions": [], "realms": []}, handle)
+    inside, km = window_test(str(tmp_path)), surface_km(str(tmp_path))
+    out = [lat for lat in range(89, -90, -1)
+           if inside(lat, 40.0) != (dw.hub_of(disc, lat, 40.0)["distance_km"] <= disc["rim_km"])]
+    assert out == [] and inside(45.0, 40.0) and not inside(-40.0, 40.0)
+    across = dw.hub_of(disc, 60.0, 0.0)["distance_km"]
+    assert km(60.0, 0.0, 60.0, 180.0) == pytest.approx(2.0 * across, abs=1.0)
+
+
+def test_a_discs_own_page_is_not_its_hidden_globes(tmp_path):
+    """It gave the hidden globe's radius, the share of its land "north of the
+    equator", the depth of a sea past the rim, and one noon for every ring."""
+    import json
+    from world.gazetteer import build_gazetteer_entry
+    disc = _disc_world(tmp_path, "rim")
+    config = json.loads((tmp_path / "world_config.json").read_text())
+    (tmp_path / "world_config.json").write_text(json.dumps(
+        {**config, "radius_km": disc["globe_radius_km"], "world_shape": "disc"}))
+    page = build_gazetteer_entry(str(tmp_path), "world:world")
+    facts = {row["label"]: str(row["value"]) for part in page["sections"][:2] for row in part["facts"]}
+    assert facts["Kind of world"] == "Disc world" and facts["Size"] == "2,000 km across"
+    assert "equator" not in facts.get("Land", "") and not {"Tilt", "Ice", "Sun at noon"} & set(facts)
+
+
+def test_a_two_sided_disc_counts_the_realms_of_both_its_faces(tmp_path):
+    """The realms of the back were missing from the disc's Compendium."""
+    import json
+    from world import region_peoples as rp
+    from world.region_worlds import present_host_realms
+    _disc_world(tmp_path, "rim")
+    disc = dw.clean_disc({"disc": {"size": "2000km", "faces": "two"}})
+    faces = {"r559eb2f084": "C1", "r559eb2f085": "C4"}
+    (tmp_path / "world.json").write_text(json.dumps({"id": "w1", "name": "Disc", "region_world": {
+        "disc": disc, "region": "r559eb2f084", "back_region": "r559eb2f085", "level": "standard"}}))
+    for rid, realm in faces.items():
+        path = rp.peoples_path(str(tmp_path), rid, "standard")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump({"places": [{"id": "C1", "name": rid, "realm": {"id": realm}}], "divisions": []}, handle)
+    assert present_host_realms(str(tmp_path)) == {"C1", "C4"}
