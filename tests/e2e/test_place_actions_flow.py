@@ -11,7 +11,7 @@ def _open_town_card(atlas_page, name):
     atlas_page.open_world_tool("#btn-lore-overlay")
     marker = page.locator(f'.lore-marker[aria-label="{name}"]')
     marker.wait_for(state="attached")
-    marker.dispatch_event("click")
+    marker.dispatch_event("dblclick")
     card = page.locator("#lore-feature-card")
     expect(card.locator("#lore-feature-name")).to_have_text(name)
     return card

@@ -543,3 +543,35 @@ def test_a_place_asked_for_before_the_places_are_read_opens_when_they_are():
         name: node('lore-feature-name').textContent}), 20));
     """)
     assert result == {"before": True, "hidden": False, "name": "Located harbor"}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_place_asked_for_waits_for_the_newest_reading():
+    """A change reads the places again while they are being read. The older
+    reading keeps nothing, so a card that waited only for it stayed shut."""
+    result = _run("""
+      const nodes = new Map();
+      const node = id => { if (!nodes.has(id)) { const classes = new Set(['hidden']);
+        nodes.set(id, {textContent:'', innerHTML:'', classList:{add:c=>classes.add(c),
+          remove:c=>classes.delete(c), contains:c=>classes.has(c), toggle(){}},
+          setAttribute(){}, addEventListener(){}, querySelector(){return null;}}); } return nodes.get(id); };
+      const state = {activeWorldId:'w', loreOverlayCategories:new Set(), loreMapData:null};
+      const answers = [];
+      const controller = exploration.create({state,
+        document:{getElementById:id => id.startsWith('lore-feature') ? node(id) : null, querySelector(){return null;}},
+        elements:{loreFeatureCard:node('lore-feature-card')}, claimWorldPanel(){}, logWarn(){},
+        fetch: url => new Promise(done => answers.push(() => done({ok:true, json:async()=>
+          url.endsWith('regions') ? {regions:[]} : {categories:[], routes:[],
+            features:[{id:'pin', name:'Located harbor', category:'imported_notes', lat:1, lon:2}]}})))});
+      controller.openFeature('pin');
+      controller.load({force:true});
+      const pause = ms => new Promise(done => setTimeout(done, ms));
+      return (async () => {
+        const old = answers.splice(0, 2), fresh = answers.splice(0);
+        old.forEach(answer => answer()); await pause(10);
+        const shut = node('lore-feature-card').classList.contains('hidden');
+        fresh.forEach(answer => answer()); await pause(10);
+        return {shut, hidden: node('lore-feature-card').classList.contains('hidden')};
+      })();
+    """)
+    assert result == {"shut": True, "hidden": False}

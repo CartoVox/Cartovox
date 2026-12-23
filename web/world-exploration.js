@@ -1304,9 +1304,8 @@
         // The places are still being read, or were just changed: Back, a
         // scene's link and a saved move can all ask first.
         const asked = ++featureAsked;
-        loadWorldExploration().then(() => {
-          if (asked === featureAsked && state.activeWorldId === worldId
-              && state.loreMapData?.worldId === worldId) openLoreFeature(featureId);
+        worldPlaces(worldId).then(ready => {
+          if (ready && asked === featureAsked) openLoreFeature(featureId);
         });
         return;
       }
@@ -1718,7 +1717,30 @@
       if (selectedView) view.value = selectedView;
     }
 
-    async function loadWorldExploration(options = {}) {
+    /* The newest reading of the places; an older one gives way to it. */
+    let placesReading = null;
+
+    function loadWorldExploration(options = {}) {
+      const reading = readWorldExploration(options);
+      placesReading = reading;
+      const done = () => { if (placesReading === reading) placesReading = null; };
+      reading.then(done, done);
+      return reading;
+    }
+
+    /* Resolves when the open world's places are here, or cannot be read: a
+       reading that a newer one replaced waits for the newer. */
+    async function worldPlaces(worldId) {
+      let reading = null;
+      while (state.activeWorldId === worldId && state.loreMapData?.worldId !== worldId) {
+        if (reading && !placesReading) return false;
+        reading = placesReading || loadWorldExploration();
+        await reading;
+      }
+      return state.activeWorldId === worldId;
+    }
+
+    async function readWorldExploration(options = {}) {
       const { signal } = options;
       if (signal?.aborted || !state.activeWorldId) return;
       if (state.loreMapData?.worldId === state.activeWorldId
