@@ -602,3 +602,15 @@ def test_a_held_world_is_offered_the_update_and_simulates_its_features(library, 
     # The update simulated rather than redrew; stopping put the hold back.
     assert seen == [False]
     assert _read(world / world_reproduction.MARKER) == held
+
+
+@pytest.mark.parametrize("names, entries, said", [
+    (0, 0, "Updated to CartoVox 9 in 12s"),
+    (0, 1, "Updated to CartoVox 9 in 12s. One of your names or notes needs a new place: "
+           "see Write, Naming studio."),
+    (2, 1, "Updated to CartoVox 9 in 12s. 3 of your names and notes need a new place: "
+           "see Write, Naming studio."),
+])
+def test_the_finish_says_which_of_the_authors_names_lost_their_place(names, entries, said):
+    report = {"names": {"yours": 2, "kept": 0, "waiting": names}, "entries_waiting": entries}
+    assert str(version_update.finish_text("CartoVox 9", 12.2, report)) == said

@@ -702,6 +702,8 @@ GENERATOR_CHANGES = (
      "The climate settles faster by measuring one repeating storm cycle. Rain, rivers and lakes may shift slightly."),
     (254, "CartoVox 1.3.1",
      "Imported height files without depths get a sea floor, and imported towns that share a cell are all founded."),
+    (255, "CartoVox 1.3.1",
+     "An imported map keeps every river and lake drawn on its guide; worlds made without one are unchanged."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its

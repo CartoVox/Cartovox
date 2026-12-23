@@ -1715,3 +1715,22 @@ def test_loaded_shape_reaches_build_only_for_the_matching_recipe_sheet():
     assert result["request"]["candidate"]["choice_id"] == 99
     assert result["request"]["brief"] is None
     assert result["other"] is result["changed"] is result["reseed"] is None
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_finished_build_met_after_a_reload_has_words_and_a_picture():
+    """Details on such a notice opened a dark, empty screen."""
+    result = _run("""
+      nodes['build-stage-line']={textContent:''};nodes['build-time-left']={textContent:''};
+      const controller=generationRunner.create({document,elements,setInterval,clearInterval,
+        state:{isGenerating:false,savedWorlds:[{id:'w1',name:'Manangaro'}]},
+        fetch:async()=>({ok:true,json:async()=>({})})});
+      controller.init();
+      controller.presentJob({kind:'version_update',status:'completed',world_id:'w1',elapsed:60,
+        current_step:'Updated to CartoVox 9 in 60s'});
+      process.stdout.write(JSON.stringify({line:nodes['build-stage-line']?.textContent,
+        time:nodes['build-time-left']?.textContent,step:elements.generationStepText?.textContent,
+        done:elements.generationModal.classList.contains('is-revealed')}));
+    """)
+    assert result == {"line": "World updated", "time": "Updated to CartoVox 9 in 60s",
+                      "step": "Updated to CartoVox 9 in 60s", "done": True}
