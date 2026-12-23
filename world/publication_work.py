@@ -542,6 +542,10 @@ def needed(path):
         from urllib.parse import unquote
         from .data_sheets import managed
         name = unquote(relative)
+        if name.startswith('previews/'):
+            # The pictures of the build itself. One asked for as the world was
+            # saved held a connection of the page until the library was written.
+            return False
         return not managed(name) and name not in {'world_data.npz', 'world_features.geojson',
                                                   'hydrology_graph.json', 'world_config.json'}
     return section in {

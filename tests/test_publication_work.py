@@ -85,6 +85,7 @@ def test_open_map_follows_create_rename_waits_for_writer_and_seals(tmp_path, mon
     assert not publication.verify(target)['verified']
     assert work.needed('/api/worlds/named/file/codex/_generated/Overview.md')
     assert not work.needed('/api/worlds/named/file/06_temperature_annual.png')
+    assert not work.needed('/api/worlds/named/file/previews/live-biomes.png')
     assert not work.needed('/api/worlds/named/cell')
     assert not work.needed('/api/worlds/named/map-tile')
     release.set()
