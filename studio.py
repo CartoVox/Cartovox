@@ -1492,7 +1492,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         if not os.path.isdir(directory): return callback()
         if canon_edit:
             world_id = os.path.basename(directory)
-        from world.document_lock import document_lock
+        from world.document_lock import EDIT_TIMEOUT, document_lock
         from world.edit_session import claim
         from world.custom_biomes import world_biomes
         from world.markets import world_goods
@@ -1501,7 +1501,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             labels_before = labels_changed_stamp(directory)
         except (OSError, ValueError):
             labels_before = None
-        with document_lock(directory), world_goods(directory), world_biomes(directory):
+        with document_lock(directory, timeout=EDIT_TIMEOUT), world_goods(directory), world_biomes(directory):
             claim(directory)
             result = callback()
         try:
