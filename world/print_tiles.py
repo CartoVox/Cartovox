@@ -160,6 +160,28 @@ def _nice(value: float) -> float:
 # The ground as heights in millimetres
 # ---------------------------------------------------------------------------
 
+#: A last row or column narrower than this share of a tile is no tile: the map
+#: is printed that little smaller instead.
+SLIVER = 0.2
+
+
+def _whole_tiles(width: float, ratio: float, cfg: Mapping[str, Any]) -> float:
+    """``width`` (mm), made smaller where the map would end in a strip of a
+    tile too thin to print or to hold: a region two and a bit tiles deep."""
+    if cfg["shape"] != "square":
+        return width
+    size = float(cfg["tile_mm"])
+    for _again in range(4):
+        for side in (width, width * ratio):
+            over = side % size
+            if side > size and 1e-6 < over < SLIVER * size and size - over > 1e-6:
+                width *= (side - over) / side
+                break
+        else:
+            break
+    return width
+
+
 class Relief:
     """The map's heights laid on the print: ``width_mm`` across, the cells
     square, and every height in millimetres above the bed by one scale for
@@ -177,7 +199,7 @@ class Relief:
             surface = np.where(land, elevation, np.maximum(elevation, -SHELF_DEPTH_M))
         self.surface = surface
         self.h, self.w = surface.shape
-        self.width_mm = float(cfg["width_mm"])
+        self.width_mm = _whole_tiles(float(cfg["width_mm"]), self.h / self.w, cfg)
         self.depth_mm = self.width_mm * self.h / self.w
         self.cell_m = float(ground.cell_m)
         self.low = float(surface.min())
@@ -198,6 +220,15 @@ class Relief:
         self.relief_mm = (self.high - self.low) * self.mm_per_m
         self.top_mm = self.base_mm + self.relief_mm
         self.cell_mm = self.width_mm / self.w
+
+    def printed_top(self, spacing: float) -> float:
+        """The highest point of the print itself: a peak narrower than the
+        printed detail is read lower than the map has it."""
+        if self.cell_mm >= spacing:
+            return self.top_mm
+        x = np.arange(0.0, self.width_mm + spacing / 2.0, spacing)
+        return max(float(self.z(x, np.full_like(x, y)).max())
+                   for y in np.arange(0.0, self.depth_mm + spacing / 2.0, spacing))
 
     def z(self, x, y):
         """Heights above the bed at print points (mm, X east, Y north)."""
@@ -978,7 +1009,7 @@ def plan(ground, values: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
         "sea": cfg["sea"], "tiles": len(tiles), "rows": rows, "columns": columns,
         "tile_mm": cfg["tile_mm"], "map_mm": [round(relief.width_mm, 1), round(relief.depth_mm, 1)],
         "largest_mm": [round(float(largest[0]), 1), round(float(largest[1]), 1)],
-        "height_mm": round(relief.top_mm, 1), "relief_mm": round(relief.relief_mm, 1),
+        "height_mm": round(relief.printed_top(spacing), 1), "relief_mm": round(relief.relief_mm, 1),
         "base_mm": cfg["base_mm"], "base_raised_from": cfg["base_raised_from"],
         "magnet_d_mm": cfg["magnet_d_mm"], "exaggeration": relief.exaggeration,
         "exaggeration_auto": relief.auto, "km_per_mm": round(km_per_mm, 4),
@@ -1114,7 +1145,9 @@ def readme(facts: Mapping[str, Any], notes: Sequence[str] = ()) -> str:
         f"- Across the map, 1 mm is {facts['km_per_mm']:,.4g} km.",
         f"- Heights are exaggerated {facts['exaggeration']:g} times: the ground from "
         f"{facts['relief_m'][0]:,} m to {facts['relief_m'][1]:,} m stands {facts['relief_mm']:g} mm "
-        f"on a {facts['base_mm']:g} mm base, {facts['height_mm']:g} mm at the highest.",
+        f"on a {facts['base_mm']:g} mm base; the highest point of the print is {facts['height_mm']:g} mm"
+        + (" (a peak narrower than the printed detail comes out lower)."
+           if facts["height_mm"] < facts["base_mm"] + facts["relief_mm"] - 0.15 else "."),
         {"flat": "- The sea is a smooth plate at sea level.",
          "shelf": f"- The sea floor is kept down to {SHELF_DEPTH_M:,.0f} m; the deep ocean below it is flat.",
          "floor": "- The whole sea floor is kept."}[facts["sea"]],

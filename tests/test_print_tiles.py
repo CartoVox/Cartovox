@@ -10,6 +10,7 @@ import io
 import json
 import struct
 import zipfile
+from types import SimpleNamespace
 import xml.etree.ElementTree as ET
 
 import numpy as np
@@ -104,7 +105,29 @@ def test_the_number_and_north_arrow_are_pressed_into_the_underside():
     assert one[:, 0].mean() < 0
 
 
-def test_a_sliver_tile_carries_no_label_rather_than_a_cramped_one():
+def test_a_map_never_ends_in_a_row_too_thin_to_print():
+    # 200 x 102 cells at 600 mm: 306 mm deep, a third row of 6 mm. Printed
+    # 588 mm across instead, it is two whole rows.
+    ground = SimpleNamespace(**{**vars(_ground()), "elevation": np.ones((102, 200)), "land": np.ones((102, 200), bool)})
+    facts = pt.plan(ground, {"width_mm": 600, "tile_mm": 150})
+    assert (facts["rows"], facts["tiles"]) == (2, 8) and facts["map_mm"] == [588.2, 300.0]
+    # A tile the map does fill, and a map of one tile, keep the size asked for.
+    assert pt.plan(_ground(), {"width_mm": 400})["map_mm"][0] == 400
+    assert pt._whole_tiles(100.0, .5, pt.settings({"width_mm": 100, "tile_mm": 150})) == 100.0
+
+
+def test_the_height_said_is_the_height_printed():
+    cells = np.zeros((500, 1000))
+    cells[250, 500] = 1000.0
+    ground = SimpleNamespace(**{**vars(_ground()), "elevation": cells, "land": np.ones((500, 1000), bool)})
+    facts = pt.plan(ground, {"width_mm": 300, "sample_mm": 2})
+    cfg = pt.settings({"width_mm": 300, "sample_mm": 2})
+    assert facts["height_mm"] <= pt.Relief(ground, cfg).top_mm - 1
+    assert "comes out lower" in pt.readme({**cfg, **facts})
+
+
+def test_a_sliver_tile_carries_no_label_rather_than_a_cramped_one(monkeypatch):
+    monkeypatch.setattr(pt, "SLIVER", 0.0)
     cfg, relief, tiles = _tiles({"width_mm": 310, "tile_mm": 150, "sample_mm": 2})
     sliver = [t for t in tiles if float(np.ptp(t["outline"][:, 0])) < 15]
     assert sliver
