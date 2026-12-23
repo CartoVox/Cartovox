@@ -37,6 +37,10 @@
       || (typeof globalThis !== 'undefined' ? globalThis.AtlasMapAnnotations : null)
       || (typeof require === 'function' ? require('./map-annotations.js') : null);
     const planetRadiusKm = () => Number(state.activeWorldData?.summary?.planet?.radius_km) || 6371;
+    const geometry = context.geometry
+      || (typeof globalThis !== 'undefined' ? globalThis.AtlasMapGeometry : null)
+      || (typeof require === 'function' ? require('./map-geometry.js') : null);
+    const degreeKm = lat => geometry.degreeKm(lat, planetRadiusKm());
     const formatKm = km => (typeof context.displayUnit === 'function'
       ? context.displayUnit('distance-km', km, 0) : `${deviceNumber(Math.round(km))} km`);
     // A refinement's cell: one decimal below ten (1.7 km, not 2 km).
@@ -273,8 +277,8 @@ function renderRegionalSculpt(project, localize = false) {
 function sculptStrokeWidth(project, radiusKm) {
   const [south, north, west, east] = project.bounds || [];
   const lat = (Number(south) + Number(north)) / 2;
-  const kmPerDegree = 111.2 * Math.max(0.05, Math.cos(lat * Math.PI / 180));
-  return Math.max(2, 2 * radiusKm / kmPerDegree / Math.max(0.001, east - west) * 1000);
+  const { north: northKm, east: eastKm } = degreeKm(lat);
+  return Math.max(2, 2 * radiusKm / Math.max(0.05 * northKm, eastKm) / Math.max(0.001, east - west) * 1000);
 }
 
 function sculptBrush() {
@@ -1235,8 +1239,9 @@ async function createRegionalProjectAt({ lat, lon, radiusKm } = {}) {
 async function openCountyLens(project, lon, lat) {
   const radius = Number(state.regionalProjectData?.county_radius_km);
   if (!radius) return;
-  const kmTo = feature => Math.hypot((Number(feature.lat) - lat) * 111.2,
-    (Number(feature.lon) - lon) * 111.2 * Math.cos(lat * Math.PI / 180));
+  const km = degreeKm(lat);
+  const kmTo = feature => Math.hypot((Number(feature.lat) - lat) * km.north,
+    (Number(feature.lon) - lon) * km.east);
   const town = (project.inherited_features || [])
     .filter(feature => globalThis.AtlasPlaceActions?.SETTLEMENT_ID?.test(String(feature.id)) && kmTo(feature) <= radius)
     .sort((a, b) => kmTo(a) - kmTo(b))[0];
@@ -1588,8 +1593,8 @@ function setupRegionalProjects() {
       const next = regionalProjectCoordinate(event, project, el.overlay);
       const last = stroke.path[stroke.path.length - 1];
       // A point every quarter brush width on the ground, at most.
-      const km = Math.hypot((next[1] - last[1]) * 111.2,
-        (next[0] - last[0]) * 111.2 * Math.cos(next[1] * Math.PI / 180));
+      const degree = degreeKm(next[1]);
+      const km = Math.hypot((next[1] - last[1]) * degree.north, (next[0] - last[0]) * degree.east);
       if (km >= stroke.brush.radius_km / 4 && stroke.path.length < 400) {
         stroke.path.push(next);
         renderRegionalProjectMap(project);

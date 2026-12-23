@@ -894,6 +894,9 @@ def normalise_region(region: Mapping[str, Any], index: int = 0) -> Optional[Dict
             return None
         if out["lat_span_deg"] <= 0 or out["lon_span_deg"] <= 0:
             return None
+    planet = _planet_radius(region.get("planet_radius_km"))
+    if planet:
+        out["planet_radius_km"] = planet
     if region.get("baked_terrain"):
         out["baked_terrain"] = str(region["baked_terrain"])
     for field, (low, high) in TERRAIN_CONTROLS.items():
@@ -915,6 +918,24 @@ def normalise_region(region: Mapping[str, Any], index: int = 0) -> Optional[Dict
     if isinstance(link, str) and re.fullmatch(r"own_\d{4,6}", link):
         out["own_region"] = link
     return out
+
+
+def _planet_radius(value: Any) -> Optional[float]:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        radius = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return radius if math.isfinite(radius) and 1.0 <= radius <= 1e6 else None
+
+
+def on_planet(region: Mapping[str, Any], radius_km: float) -> Dict[str, Any]:
+    """The region as one described on a globe of ``radius_km``: its degrees
+    are that globe's. A region saved before regions said their planet has no
+    ``planet_radius_km`` and is measured as it was built, on an Earth, so a
+    saved world's described ground stays where it is when it is rebuilt."""
+    return {**region, "planet_radius_km": float(radius_km)}
 
 
 def read_region(region: Mapping[str, Any]) -> Dict[str, Any]:
@@ -1032,8 +1053,8 @@ def terrain_operations(regions: Iterable[Mapping[str, Any]], *,
             # inside it: the brush is radial, and overshooting the corners
             # would move ground the author did not draw over.
             span_km = min(
-                float(region["lat_span_deg"]) * 111.0,
-                float(region["lon_span_deg"]) * 111.0
+                float(region["lat_span_deg"]) * _degree_km(region),
+                float(region["lon_span_deg"]) * _degree_km(region)
                 * max(0.08, math.cos(math.radians(region["lat"]))))
             radius = max(10.0, span_km / 2.0)
         operation = {
@@ -1123,8 +1144,8 @@ def _crater_operation(region: Mapping[str, Any], terrain: str) -> Dict[str, Any]
     from .craters import REACH
     radius = region.get("radius_km")
     if radius is None:
-        radius = max(5.0, min(float(region["lat_span_deg"]) * KM_PER_DEGREE,
-                              float(region["lon_span_deg"]) * KM_PER_DEGREE
+        radius = max(5.0, min(float(region["lat_span_deg"]) * _degree_km(region),
+                              float(region["lon_span_deg"]) * _degree_km(region)
                               * max(0.08, math.cos(math.radians(region["lat"])))) / 2.0)
     lat, lon = float(region["lat"]), _wrap(float(region["lon"]))
     return {"id": f"edit_region_{region['id']}", "enabled": True, "domain": "terrain",
@@ -1142,8 +1163,9 @@ def _crater_operation(region: Mapping[str, Any], terrain: str) -> Dict[str, Any]
 #: ground is a row of terrain-scope protections covering the shape: what is
 #: there now is restored after every edit and through glaciation and rivers.
 _SHAPED = frozenset({"strait", "lowland", "protect", "hills", "lake", "deep_lake"})
-#: Ground distance per degree of latitude, as the rest of this module reads
-#: a rectangle drawn in degrees.
+#: Ground distance per degree of latitude on an Earth, as the rest of this
+#: module reads a rectangle drawn in degrees (:func:`_degree_km` on the
+#: region's own planet).
 KM_PER_DEGREE = 111.0
 #: A strait is sea at shelf depth: navigable, and no deeper than the shelf
 #: around most coasts, so it does not read as an ocean trench.
@@ -1168,10 +1190,15 @@ def _wrap(lon: float) -> float:
     return ((lon + 180.0) % 360.0) - 180.0
 
 
-def _destination(lat: float, lon: float, bearing_deg: float,
-                 distance_km: float) -> Tuple[float, float]:
+def _degree_km(region: Mapping[str, Any]) -> float:
+    """A degree of latitude, in km, on the planet the region was described on."""
+    return KM_PER_DEGREE * (float(region.get("planet_radius_km") or 6371.0) / 6371.0)
+
+
+def _destination(lat: float, lon: float, bearing_deg: float, distance_km: float,
+                 degree_km: float = KM_PER_DEGREE) -> Tuple[float, float]:
     """The point ``distance_km`` along ``bearing_deg`` on a sphere."""
-    radius = KM_PER_DEGREE * 180.0 / math.pi
+    radius = degree_km * 180.0 / math.pi
     angle = distance_km / radius
     phi, lam, theta = math.radians(lat), math.radians(lon), math.radians(bearing_deg)
     phi2 = math.asin(max(-1.0, min(1.0, math.sin(phi) * math.cos(angle)
@@ -1192,8 +1219,8 @@ def _axis(region: Mapping[str, Any], bearing: Optional[float],
     """
     lat, lon = float(region["lat"]), float(region["lon"])
     if region.get("shape") in ("rect", "polygon"):
-        lat_km = float(region["lat_span_deg"]) * KM_PER_DEGREE
-        lon_km = (float(region["lon_span_deg"]) * KM_PER_DEGREE
+        lat_km = float(region["lat_span_deg"]) * _degree_km(region)
+        lon_km = (float(region["lon_span_deg"]) * _degree_km(region)
                   * max(0.08, math.cos(math.radians(lat))))
         along, across = (lat_km, lon_km) if lat_km >= lon_km else (lon_km, lat_km)
         heading = 0.0 if lat_km >= lon_km else 90.0
@@ -1208,15 +1235,15 @@ def _axis(region: Mapping[str, Any], bearing: Optional[float],
         reach = radius - half_width
     if reach <= 0.0:
         return [(lat, _wrap(lon))], half_width
-    start = _destination(lat, lon, heading + 180.0, reach)
-    end = _destination(lat, lon, heading, reach)
+    start = _destination(lat, lon, heading + 180.0, reach, _degree_km(region))
+    end = _destination(lat, lon, heading, reach, _degree_km(region))
     # The stroke engine measures each segment against its chord, which is
     # exact only for the short segments a hand draws; a long two-point path
     # bows the band off its line by degrees. Sample it the way a hand would.
     length = 2.0 * reach
     count = min(STROKE_NODES, max(1, math.ceil(length / max(10.0, half_width * 0.5))))
     bearing = _bearing(*start, *end)
-    return ([_destination(*start, bearing, length * i / count)
+    return ([_destination(*start, bearing, length * i / count, _degree_km(region))
              for i in range(count + 1)], half_width)
 
 
@@ -1286,10 +1313,10 @@ def _shaped_operations(region: Mapping[str, Any],
         radius = max(10.0, min(800.0, half_width))
         if len(path) >= 2:
             (lat0, lon0), (lat1, lon1) = path[0], path[-1]
-            length = _ground_km(lat0, lon0, lat1, lon1)
+            length = _ground_km(lat0, lon0, lat1, lon1, _degree_km(region))
             count = min(MAX_PROTECTION_DISCS, max(2, math.ceil(length / radius) + 1))
             bearing = _bearing(lat0, lon0, lat1, lon1)
-            centres = [_destination(lat0, lon0, bearing, length * i / (count - 1))
+            centres = [_destination(lat0, lon0, bearing, length * i / (count - 1), _degree_km(region))
                        for i in range(count)]
         else:
             centres = path
@@ -1302,7 +1329,7 @@ def _shaped_operations(region: Mapping[str, Any],
     path, half_width = _axis(region, reading.get("bearing_deg"), 0.3 if strait else 1.0)
     radius = max(5.0, min(1500.0, half_width))
     centre_lat = sum(point[0] for point in path) / len(path)
-    reach = max([_ground_km(centre_lat, float(region["lon"]), p_lat, p_lon)
+    reach = max([_ground_km(centre_lat, float(region["lon"]), p_lat, p_lon, _degree_km(region))
                  for p_lat, p_lon in path] + [0.0])
     stroke = dict(
         base, id=f"edit_region_{region['id']}", mode="stroke",
@@ -1335,8 +1362,9 @@ def _shaped_operations(region: Mapping[str, Any],
     return [stroke]
 
 
-def _ground_km(lat0: float, lon0: float, lat1: float, lon1: float) -> float:
-    radius = KM_PER_DEGREE * 180.0 / math.pi
+def _ground_km(lat0: float, lon0: float, lat1: float, lon1: float,
+               degree_km: float = KM_PER_DEGREE) -> float:
+    radius = degree_km * 180.0 / math.pi
     phi0, phi1 = math.radians(lat0), math.radians(lat1)
     dphi = phi1 - phi0
     dlam = math.radians(_wrap(lon1 - lon0))
@@ -1375,7 +1403,7 @@ def _outline(region: Mapping[str, Any]) -> List[Tuple[float, float]]:
                 (min(89.9, lat + half_lat), _wrap(lon + half_lon)),
                 (min(89.9, lat + half_lat), _wrap(lon - half_lon))]
     radius = float(region["radius_km"])
-    return [_destination(lat, lon, 360.0 * k / CIRCLE_CORNERS, radius)
+    return [_destination(lat, lon, 360.0 * k / CIRCLE_CORNERS, radius, _degree_km(region))
             for k in range(CIRCLE_CORNERS)]
 
 
@@ -1396,8 +1424,8 @@ def wall_points(region: Mapping[str, Any], ring: bool = False) -> Tuple[List[Lis
     if not ring and region.get("shape") in ("rect", "polygon"):
         lat, lon = float(region["lat"]), float(region["lon"])
         lat_span, lon_span = float(region["lat_span_deg"]), float(region["lon_span_deg"])
-        lat_km = lat_span * KM_PER_DEGREE
-        lon_km = lon_span * KM_PER_DEGREE * max(0.08, math.cos(math.radians(lat)))
+        lat_km = lat_span * _degree_km(region)
+        lon_km = lon_span * _degree_km(region) * max(0.08, math.cos(math.radians(lat)))
         if max(lat_km, lon_km) >= WALL_ALONG_RATIO * min(lat_km, lon_km):
             if lat_km >= lon_km:
                 ends = [[lon, lat - lat_span / 2.0], [lon, lat + lat_span / 2.0]]

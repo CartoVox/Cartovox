@@ -58,7 +58,7 @@ def prepare_ground(spec: GenerationSpec, *, preflight=None) -> SimpleNamespace:
             if spec.terrain_preparation.get("rebuild_snapshot") or spec.terrain_preparation.get("shape_placement"):
                 raise ValueError("source")
             write_terrain_files(folder, spec)
-        materialise_brief_ground(spec, brief, folder)
+        materialise_brief_ground(spec, brief, folder, radius_km=cfg.radius_km)
         ctx = SimpleNamespace(
             cfg=cfg, seed=spec.seed, grid=Grid(cfg.width, cfg.height, cfg.radius_km),
             out_dir=folder, previous_summary={}, terrain_protection=None,

@@ -17,7 +17,8 @@ from typing import Any, Dict, Mapping
 from . import annotations as anno
 from .lore_map import build_lore_overlay
 from .manifest import atomic_write_json, read_json
-from .regions import COUNTY_RADII_KM, REGION_VIEWS, lens_summary
+from .planar_grid import sheet_of
+from .regions import COUNTY_RADII_KM, REGION_VIEWS, _bounds, globe_radius_km, lens_summary
 
 
 PROJECT_FILE = "regional_projects.json"
@@ -58,12 +59,25 @@ _number = anno.number
 _colour = anno.colour
 
 
-def _bounds(lat: float, lon: float, radius_km: float) -> list[float]:
-    lat_delta = min(88.0, radius_km / 111.2)
-    lon_delta = min(180.0, radius_km /
-                    max(12.0, 111.2 * math.cos(math.radians(lat))))
-    return [max(-90.0, lat - lat_delta), min(90.0, lat + lat_delta),
-            lon - lon_delta, lon + lon_delta]
+def _frame(lat: float, lon: float, radius_km: float, world_dir: str | None = None) -> list[float]:
+    """The window a child map shows, as the regional lens frames it on this
+    world: on its own globe or its flat sheet; an Earth's without a world."""
+    world = () if world_dir is None else (sheet_of(world_dir), globe_radius_km(world_dir))
+    return [round(number, 6) for number in _bounds(lat, lon, radius_km, *world)]
+
+
+def _project_bounds(value: Any, lat: float, lon: float, radius_km: float, world_dir: str | None) -> list[float]:
+    """A child map's window. One saved when every world was framed as an Earth
+    keeps that window, and the refinement made in it, until it is moved or
+    resized."""
+    earth = _frame(lat, lon, radius_km)
+    try:
+        if world_dir is None or (len(value) == 4 and all(
+                abs(float(saved) - number) < 1e-4 for saved, number in zip(value, earth))):
+            return earth
+    except (TypeError, ValueError):
+        pass
+    return _frame(lat, lon, radius_km, world_dir)
 
 
 def _normalise_pin(value: Mapping[str, Any]) -> Dict[str, Any]:
@@ -97,7 +111,7 @@ def _normalise_route(value: Mapping[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _normalise_project(value: Mapping[str, Any]) -> Dict[str, Any]:
+def _normalise_project(value: Mapping[str, Any], world_dir: str | None = None) -> Dict[str, Any]:
     now = int(time.time())
     center = value.get("center") or {}
     lat = anno.latitude(center.get("lat", value.get("lat")), limit=89.5)
@@ -120,7 +134,7 @@ def _normalise_project(value: Mapping[str, Any]) -> Dict[str, Any]:
         "notes": _text(value.get("notes"), 12000),
         "center": {"lat": round(lat, 6), "lon": round(lon, 6)},
         "radius_km": round(radius),
-        "bounds": [round(number, 6) for number in _bounds(lat, lon, radius)],
+        "bounds": _project_bounds(value.get("bounds"), lat, lon, radius, world_dir),
         "view": view,
         "inherited_feature_ids": inherited,
         "pins": pins,
@@ -257,13 +271,13 @@ def route_shape(route: Mapping[str, Any]) -> Dict[str, Any]:
     return anno.line_shape(route)
 
 
-def _normalise_all(rows: Any) -> tuple[list[Dict[str, Any]], int]:
-    return anno.normalise_all(rows, _normalise_project)
+def _normalise_all(rows: Any, world_dir: str) -> tuple[list[Dict[str, Any]], int]:
+    return anno.normalise_all(rows, lambda row: _normalise_project(row, world_dir))
 
 
 def load_regional_projects(world_dir: str, *, decorate: bool = True) -> Dict[str, Any]:
     raw = read_json(os.path.join(world_dir, PROJECT_FILE), {}) or {}
-    projects, skipped = _normalise_all(raw.get("projects"))
+    projects, skipped = _normalise_all(raw.get("projects"), world_dir)
     active = anno.resolve_active(projects, raw.get("active_id"))
     data = {"schema_version": SCHEMA_VERSION, "active_id": active,
             "projects": projects, "skipped_records": skipped}
@@ -271,7 +285,7 @@ def load_regional_projects(world_dir: str, *, decorate: bool = True) -> Dict[str
 
 
 def _write_projects(world_dir: str, data: Mapping[str, Any]) -> tuple[Dict[str, Any], int]:
-    projects, skipped = _normalise_all(data.get("projects"))
+    projects, skipped = _normalise_all(data.get("projects"), world_dir)
     projects = projects[:80]
     active = anno.resolve_active(projects, data.get("active_id"))
     payload = {"schema_version": SCHEMA_VERSION, "active_id": active,
@@ -349,7 +363,7 @@ def _update(world_dir: str, command: Mapping[str, Any], action: str) -> tuple[Di
             "parent_revision": manifest.get("active_revision"),
             "region_id": command.get("region_id"),
             "parent_project_id": command.get("parent_project_id"),
-        })
+        }, world_dir)
         if project.get("parent_project_id"):
             from .regional_inheritance import parent_for
             parent_for(project, {row["id"]: row for row in data["projects"]})
@@ -375,7 +389,7 @@ def _update(world_dir: str, command: Mapping[str, Any], action: str) -> tuple[Di
         project = _find(data, _text(command.get("project_id") or data.get("active_id"), 80))
         if action == "update":
             merged = {**project, **copy.deepcopy(dict(command.get("updates") or {}))}
-            updated = _normalise_project(merged)
+            updated = _normalise_project(merged, world_dir)
             if updated.get("parent_project_id"):
                 from .regional_inheritance import parent_for
                 parent_for(updated, {row["id"]: row for row in data["projects"]})
@@ -405,7 +419,6 @@ def _update(world_dir: str, command: Mapping[str, Any], action: str) -> tuple[Di
                                 project["center"]["lon"], project["radius_km"])
             project["inherited_feature_ids"] = [
                 row["id"] for row in lens.get("nearby_features") or []]
-            project["bounds"] = lens["bounds"]
         else:
             raise ValueError("Unknown regional project action")
         project["updated_at"] = int(time.time())

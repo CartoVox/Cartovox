@@ -224,11 +224,13 @@ def effective_grid(spec: GenerationSpec, cfg: PlanetConfig,
 
 
 def materialise_brief_ground(spec: GenerationSpec, resolved_brief: Mapping[str, Any] | None,
-                             out_dir: str, log: Callable[[str], None] = lambda _line: None) -> None:
-    """Install the same initial area and mountain edits for the candidate and build."""
+                             out_dir: str, log: Callable[[str], None] = lambda _line: None, *,
+                             radius_km: float | None = None) -> None:
+    """Install the same initial area and mountain edits for the candidate and
+    build, the areas measured on the new world's own globe."""
     if resolved_brief:
         from .thesis_places import materialise_places
-        materialise_places(out_dir, resolved_brief)
+        materialise_places(out_dir, resolved_brief, radius_km)
         if spec.terrain_preparation is None:
             # Mountains marked in Create become the new world's guide record
             # (world/mountain_guide.py); an import marks its own on its guide
@@ -463,7 +465,7 @@ def _build_generation_steps(handle: JobHandle, spec: GenerationSpec) -> None:
     save_presentation(out_dir, presentation)
     if resolved_brief:
         save_world_brief(out_dir, resolved_brief)
-        materialise_brief_ground(spec, resolved_brief, out_dir, handle.log)
+        materialise_brief_ground(spec, resolved_brief, out_dir, handle.log, radius_km=cfg.radius_km)
     if spec.workshop_shapes:
         from .workshop_shape import install
         install(out_dir, spec.workshop_shapes)

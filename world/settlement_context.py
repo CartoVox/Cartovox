@@ -17,6 +17,7 @@ from .decision_maps import (GROWING_FIELDS, GROWING_OPTIONAL_FIELDS, GROWING_WIN
                             growing_scores_at, season_weights_for, well_yield_m3_day)
 from .hydrology import CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES
 from .manifest import read_json, read_shared_json
+from .regions import km_per_degree
 
 CHANNEL_FORMS = {value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()}
 
@@ -222,7 +223,7 @@ def _drains(summary, row, col, height, width, receiver, north_km, east_km):
             'culvert_bearing_deg': bearing, 'river_name': river}
 
 
-def _river_name(summary, features, lat, lon, reach_km, start=None):
+def _river_name(summary, features, lat, lon, reach_km, start=None, radius_km=6371):
     """The world's own name for the river a town stands on, or None.
 
     Each saved reach names the river its water runs in (``river_id``), as generation
@@ -235,6 +236,7 @@ def _river_name(summary, features, lat, lon, reach_km, start=None):
     if not names or lat is None or lon is None:
         return None
     coslat = max(.05, math.cos(math.radians(lat)))
+    degree_km = km_per_degree(radius_km)
     reaches = {}
     for feature in features:
         props, geometry = feature.get('properties') or {}, feature.get('geometry') or {}
@@ -254,7 +256,7 @@ def _river_name(summary, features, lat, lon, reach_km, start=None):
         sheet = current_sheet()
         if sheet is not None:
             return sheet.km(lat, lon, p[1], p[0])
-        return math.hypot(((p[0] - lon + 180) % 360 - 180) * 111.2 * coslat, (p[1] - lat) * 111.2)
+        return math.hypot(((p[0] - lon + 180) % 360 - 180) * degree_km * coslat, (p[1] - lat) * degree_km)
 
     near = [(max(_number(props.get('mean_discharge_m3s')) or 0, 0), key) for key, (props, coords) in reaches.items()
             if min(km(p) for p in coords) <= reach_km]
@@ -979,7 +981,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     # is the main stem of, the named lake, or a named bay within a few cells. Otherwise it
     # has none; a flow regime ("perennial river") is not a name.
     if surface == 'river':
-        named = _river_name(summary, features, lat, lon, math.hypot(north_km, east_km) * .75, start=river.get('reach'))
+        named = _river_name(summary, features, lat, lon, math.hypot(north_km, east_km) * .75, start=river.get('reach'), radius_km=radius)
         evidence['water_name'], evidence['water_feature_id'] = (named['name'], named['id']) if named else (None, None)
     elif surface == 'lake':
         evidence['water_name'] = _lake_name(summary, features, shore_lake_id)
@@ -1139,7 +1141,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     tradition = _city_architecture(culture) if for_city else None
     if tradition or culture.get('people'):
         recipe['settlement']['culture'] = tradition or culture['people'][:80]
-    named_river = (_river_name(summary, features, lat, lon, math.hypot(north_km, east_km) * .75, start=river.get('reach'))
+    named_river = (_river_name(summary, features, lat, lon, math.hypot(north_km, east_km) * .75, start=river.get('reach'), radius_km=radius)
                    if river else None)
     context['rivers'] = _named_rivers(around, named_river)
     # What the world's history says of the place (world/city_chronicle.py): the city
