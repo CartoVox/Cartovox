@@ -117,6 +117,32 @@
       return `${decimalText(Math.abs(number).toFixed(3))}° ${number >= 0 ? positive : negative}`;
     }
 
+    /* A land's centre: km from the hub on a disc, km from the middle on a
+       flat sheet, degrees on a globe. */
+    function landCentroidText(lat, lon) {
+      const point = { lat: Number(lat), lon: Number(lon) };
+      if (!Number.isFinite(point.lat) || !Number.isFinite(point.lon)) return null;
+      const onDisc = globalThis.AtlasMapGeometry?.discPointText?.(point);
+      if (onDisc) return onDisc;
+      const sheet = globalThis.AtlasFlatSheet;
+      if (sheet && Number(sheet.width_km) > 0 && Number(sheet.height_km) > 0) {
+        const east = (point.lon + 180) / 360 * Number(sheet.width_km) - Number(sheet.width_km) / 2;
+        const north = point.lat / 90 * (Number(sheet.height_km) / 2);
+        const values = { east: Math.round(Math.abs(east)), north: Math.round(Math.abs(north)) };
+        if (east >= 0) {
+          return north >= 0
+            ? t('{east} km east and {north} km north of the middle', values)
+            : t('{east} km east and {north} km south of the middle', values);
+        }
+        return north >= 0
+          ? t('{east} km west and {north} km north of the middle', values)
+          : t('{east} km west and {north} km south of the middle', values);
+      }
+      const latitudeText = formatLandCoordinate(point.lat, 'N', 'S');
+      const longitudeText = formatLandCoordinate(point.lon, 'E', 'W');
+      return latitudeText && longitudeText ? `${latitudeText}, ${longitudeText}` : null;
+    }
+
     function currentLandResolutionKm() {
       const view = state.mapCatalog.find(row => row.id === 'natural_regions');
       const value = view?.resolution?.km_per_cell
@@ -376,12 +402,8 @@
       addLandFact(measuredFacts, 'Distance to coast',
         formatLandNumber(detail.coast_distance_km, 1) == null
           ? null : displayUnit('distance-km', detail.coast_distance_km, 1, { fixed: true }));
-      const latitudeText = formatLandCoordinate(
-        detail.centroid?.latitude_deg, 'N', 'S');
-      const longitudeText = formatLandCoordinate(
-        detail.centroid?.longitude_deg, 'E', 'W');
-      addLandFact(measuredFacts, 'Centroid', latitudeText && longitudeText
-        ? `${latitudeText}, ${longitudeText}` : null);
+      addLandFact(measuredFacts, 'Centroid', landCentroidText(
+        detail.centroid?.latitude_deg, detail.centroid?.longitude_deg));
       measured.append(measuredFacts);
       root.append(measured);
 
