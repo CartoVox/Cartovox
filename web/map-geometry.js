@@ -400,6 +400,37 @@
     return `${figure(at.x)} ${direction(at.x >= 0 ? 'E' : 'W')} · ${figure(at.y)} ${direction(at.y >= 0 ? 'N' : 'S')}`;
   }
 
+  /** The open disc, or null on a globe or a flat sheet. */
+  function openDisc() {
+    const maps = typeof globalThis !== 'undefined' ? globalThis.AtlasContinentMaps : null;
+    const disc = maps?.instance?.disc?.() || null;
+    return disc && Number(disc.globe_radius_km) > 0 ? disc : null;
+  }
+
+  /** A pointer's place on a disc in words (km from the hub, bearing),
+      or null on a globe or a flat sheet. */
+  function discPointText(point) {
+    const disc = openDisc();
+    if (!disc || !point) return null;
+    const lat = Number(point.lat);
+    const lon = Number(point.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    const plane = globalThis.AtlasContinentMaps?.discPlane;
+    if (plane?.where) return plane.where(disc, lat, lon);
+    const back = disc.face === 'back';
+    const arc = back ? 90 + lat : 90 - lat;
+    const rho = 2 * Number(disc.globe_radius_km) * Math.sin(arc * Math.PI / 360);
+    const turn = lon * Math.PI / 180;
+    const x = back ? -rho * Math.sin(turn) : rho * Math.sin(turn);
+    const y = back ? -rho * Math.cos(turn) : -rho * Math.cos(turn);
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    return t('{distance} from the hub, bearing {bearing}°', {
+      distance: Units.format('distance-km', Math.hypot(x, y)),
+      bearing: Math.round((Math.atan2(x, y) * 180 / Math.PI + 360) % 360) % 360,
+    });
+  }
+
   /* The flat sheet the open map measures on, for every overlay drawn in
      km (True size, Measure, brush footprints): a continent or region map's
      own frame sheet while one is open (null there on a globe or a disc),
@@ -836,6 +867,7 @@
     sheetPointKm,
     sheetDistanceKm,
     sheetPointText,
+    discPointText,
     initialBearingDegrees,
     destinationPoint,
     rhumbLine,
