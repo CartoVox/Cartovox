@@ -166,3 +166,50 @@ def test_map_edit_all_fields_fits_all_six_languages(atlas_page, code):
     assert editor.evaluate("""element => [...element.querySelectorAll('summary, h2, button, textarea, label')]
         .filter(node => node.getClientRects().length).every(node => node.scrollWidth <= node.clientWidth + 2)""")
     editor.locator('[data-close]').click()
+
+
+@pytest.mark.viewports('laptop', reason='Escape reads the same at every size')
+def test_escape_asks_before_typed_fields_are_lost(atlas_page):
+    page = atlas_page.page
+    town = article(atlas_page, {"id": "cities:C1", "name": "Westhaven"})
+    opener = town.locator('header [data-dossier-edit]').first
+    editor, question = page.locator('.dossier-editor'), page.locator('#text-input-modal')
+    # Nothing typed: Escape closes at once.
+    opener.click()
+    expect(editor.locator('[type=submit]')).to_be_enabled()
+    page.keyboard.press('Escape')
+    expect(editor).to_have_count(0)
+    opener.click()
+    notes = group(editor, 'market').get_by_label('Notes', exact=True).last
+    notes.fill('Salt fair at midsummer')
+    for _ in range(2):
+        page.keyboard.press('Escape')
+        expect(question).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(question).to_be_hidden()
+        expect(notes).to_have_value('Salt fair at midsummer')
+        expect(notes).to_be_focused()
+    page.keyboard.press('Escape')
+    question.locator('#text-input-submit').click()
+    expect(editor).to_have_count(0)
+
+
+@pytest.mark.viewports('laptop', reason='Escape reads the same at every size')
+def test_escape_asks_before_a_new_species_is_lost(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.wait_for_function('Boolean(globalThis.AtlasAuthorSpecies)')
+    page.evaluate("""() => { AtlasAuthorSpecies.create({document, request: (...args) => fetch(...args),
+        worldId: () => state.activeWorldId, escapeHtml: String, onApply() {}}).open('rules'); }""")
+    panel, question = page.locator('#wildlife-editor'), page.locator('#text-input-modal')
+    mode = panel.locator('[name=mode]')
+    expect(mode).to_be_enabled()
+    mode.focus()
+    page.keyboard.press('ArrowRight')
+    page.keyboard.press('Escape')
+    expect(question).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(panel).to_be_visible()
+    page.keyboard.press('Escape')
+    question.locator('#text-input-submit').click()
+    expect(panel).to_be_hidden()

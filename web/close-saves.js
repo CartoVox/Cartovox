@@ -21,6 +21,26 @@
     editors.set(key, { flush, pending: () => '', auxiliary: true });
   }
 
+  // Escape in a form dialog asks before typed changes go; its Cancel button
+  // says that it discards them. The browser sends no cancel event for an
+  // Escape that follows a refused one, so the key itself is read as well.
+  function guard(dialog, dirty) {
+    let asking = false;
+    const hold = async event => {
+      const ask = root.requestConfirmation;
+      // The question is drawn inside this dialog, and answers its own Escape.
+      if (asking || event.defaultPrevented || !ask || !dirty()) return;
+      event.preventDefault();
+      asking = true;
+      const leave = await ask({ title: translate('Discard changes?'), description: translate('Unsaved form edits'),
+        confirmLabel: translate('Discard changes') });
+      asking = false;
+      if (leave) dialog.close();
+    };
+    dialog.addEventListener('keydown', event => { if (event.key === 'Escape') void hold(event); });
+    dialog.addEventListener('cancel', event => { if (event.target === dialog) void hold(event); });
+  }
+
   function entries() {
     const result = [...editors.values()];
     for (const id of ['settlement-frame', 'scenes-frame', 'tabletop-frame']) {
@@ -124,5 +144,5 @@
     return answer;
   }
 
-  root.CartoVoxClose = Object.freeze({ watch, follow, drain, idle, entries, check, remaining, ask });
+  root.CartoVoxClose = Object.freeze({ watch, guard, follow, drain, idle, entries, check, remaining, ask });
 })(globalThis);
