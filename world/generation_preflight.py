@@ -100,6 +100,27 @@ REFERENCE_NOTE_WITHOUT_KERNEL = Text(
     measured=EARLIER_REFERENCE_MEASURED, machine=EARLIER_REFERENCE_MACHINE,
     runtime=REFERENCE_RUNTIME)
 
+#: The same laptop held to four efficiency cores and 8 GB, on 22-23 December
+#: 2026 (docs/design/perf-low-end-2026-12.md): what a small computer is told
+#: beside the reference, which was timed on all 24 cores.
+FEW_CORES = 6
+REFERENCE_FEW_CORES = Text(
+    "With only four of its cores and 8 GB of memory in use, the Intel "
+    "laptop showed a first map of a Quick or Full world after about 30–35 "
+    "seconds and finished refining after about 4¼ minutes (Quick) or 6 "
+    "minutes (Full). Built in one go, they took about 1½–2½ and 4½ minutes. "
+    "A computer with four cores is closer to these times.")
+
+
+def few_cores_note() -> list:
+    """The four-core timings, on a computer that builds on few cores."""
+    from .generation_performance import physical_cores
+    from .performance import usable_cpus
+    from .transport_kernel import available
+    few = min(physical_cores(), usable_cpus()) <= FEW_CORES
+    return [REFERENCE_FEW_CORES] if few and available() else []
+
+
 def reference_note() -> str:
     """The reference this installation's estimates come from.
 
@@ -813,7 +834,7 @@ def time_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
             Text("{morphology}: no matching finished build has been timed on this machine "
                  "with the current generator and settings. Reference: {time}.",
                  morphology=shape['morphology'], time=text),
-            reference_note()]),
+            reference_note(), *few_cores_note()]),
         "note": Joined([
             Text("{morphology} · no matching timing for this generator and settings yet.",
                  morphology=shape['morphology']),
@@ -824,7 +845,8 @@ def time_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
                  machine=machine, measured=measured),
             *([Text("Its plate stage was timed on an {machine} on {measured}.",
                     machine=EARLIER_REFERENCE_MACHINE, measured=EARLIER_REFERENCE_MEASURED)]
-              if shape["atlas"] and kernel else [])]),
+              if shape["atlas"] and kernel else []),
+            *few_cores_note()]),
         "samples": 0,
         "reference_machine": machine,
         "same_sampling": False,

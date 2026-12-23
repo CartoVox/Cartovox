@@ -505,6 +505,20 @@ def test_durations_round_half_up(monkeypatch):
     assert preflight(cfg=CONFIG, tier="full")["time"]["reference_range_text"] == "4 min–8 min"
 
 
+@pytest.mark.parametrize("cores, kernel, said", [(4, True, True), (8, True, False), (4, False, False)])
+def test_a_computer_with_few_cores_is_told_the_four_core_times(monkeypatch, cores, kernel, said):
+    """The reference was timed on 24 cores; four take about twice as long.
+    The four-core run used the compiled kernel, so a build without it is
+    not quoted that run."""
+    from world import generation_performance, transport_kernel
+    from world.generation_preflight import REFERENCE_FEW_CORES
+    monkeypatch.setattr(generation_performance, "physical_cores", lambda: cores)
+    monkeypatch.setattr(transport_kernel, "available", lambda: kernel)
+    time = preflight(cfg=CONFIG, tier="quick")["time"]
+    assert (REFERENCE_FEW_CORES in time["text"]) is said
+    assert (REFERENCE_FEW_CORES in time["note"]) is said
+
+
 def test_the_reference_says_which_python_it_was_measured_under():
     from world.generation_preflight import REFERENCE_NOTE, REFERENCE_NOTE_WITHOUT_KERNEL
     for note in (REFERENCE_NOTE, REFERENCE_NOTE_WITHOUT_KERNEL):
