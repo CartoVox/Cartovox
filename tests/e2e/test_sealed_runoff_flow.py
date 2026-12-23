@@ -125,7 +125,10 @@ def test_existing_built_region_reopens_unchanged_and_explicit_update_accounts_ra
     owed = [row['text'] for row in changes_since(config)]
     assert any(row.startswith('Built ground drains its rain and melt; hollows mostly under it stay dry.')
                for row in owed), owed
-    text = page.locator('#version-update-notes').inner_text()
+    notes = page.locator('#version-update-notes')
+    # What changed in the engine is folded under what it means for the world.
+    notes.locator('summary').click()
+    text = notes.inner_text()
     assert 'Built ground drains its rain and melt' in text or 'more changes (see Settings' in text, text
     page.screenshot(path=str(evidence / 'legacy-rebuild-disclosure.png'), full_page=True)
     page.locator('#text-input-modal .modal-foot').get_by_role('button', name='Update', exact=True).click()
