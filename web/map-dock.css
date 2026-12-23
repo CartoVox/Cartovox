@@ -868,11 +868,8 @@ body.flat-world-open #app #tab-studio #world-planet.is-folded { display: none; }
 @layer workspaces {
 #app #map-viewport > .map-grid-card.is-export-folded { visibility: hidden; pointer-events: none; }
 #app #map-viewport > .map-export-grid {
-  /* The body computes --world-drawer-top before the layout measures the
-     wrapped task rail. Read its actual height here, beside the Planet card. */
   position: absolute; right: var(--space-2); z-index: 21;
-  top: max(var(--world-drawer-top, 56px),
-    calc(var(--world-workspace-top, 8px) + var(--world-rail-measured, 0px) + var(--space-2)));
+  top: var(--world-drawer-top, 56px);
   display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box;
   background: var(--dock-bg-panel); color: var(--dock-ink); border: 1px solid var(--dock-line-strong);
   min-height: 40px; padding: 6px var(--space-3); font: 500 var(--text-sm)/1.3 var(--mono);

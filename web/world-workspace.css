@@ -68,6 +68,9 @@
 
 body.world-workspace-ready {
   --world-task-rail-height: 40px;
+  /* Where everything under the task rail starts, however many rows the rail
+     has wrapped to (--world-rail-measured, world-workspace.js). Anything
+     placed at the top of the map uses this and adds nothing of its own. */
   --world-drawer-top: calc(var(--world-workspace-top) + var(--world-rail-measured, var(--world-task-rail-height)) + 8px);
   --world-workbench-width: clamp(20.625rem, 28vw, 24.375rem);
   --world-workspace-inset: 8px;
@@ -2952,7 +2955,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   position: absolute;
   display: flex;
   flex-direction: column;
-  inset-block-start: 56px;
+  inset-block-start: var(--world-drawer-top, 56px);
   inset-inline: 0;
   z-index: 18;
   pointer-events: none;
@@ -2980,9 +2983,6 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   min-block-size: 32px;
   cursor: pointer;
   padding: 6px var(--space-3) 6px max(var(--space-5), 22px);
-}
-@media (max-width: 899px) {
-  #app .world-map-input-tools { inset-block-start: var(--world-drawer-top, 56px); }
 }
 #app #keyboard-map-control[open] { width: min(390px, calc(100% - 2 * var(--space-3))); padding: 0 10px var(--space-2); }
 #keyboard-map-help { margin: var(--space-1) 0; }

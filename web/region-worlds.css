@@ -237,7 +237,7 @@ body.create-workspace-ready #app #tab-explorer:is([data-create-path="region"], [
   opacity: .55; pointer-events: none;
 }
 #app .region-draw-hint {
-  position: absolute; top: var(--space-2); left: 50%; transform: translateX(-50%);
+  position: absolute; top: var(--world-drawer-top, var(--space-2)); left: 50%; transform: translateX(-50%);
   max-width: calc(100% - 32px);
   padding: var(--space-1) var(--space-3);
   border: 1px solid var(--dock-line); background: var(--dock-bg-sunken); color: var(--dock-ink);
