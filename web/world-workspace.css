@@ -2644,10 +2644,13 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
    setupTasks). Labels like "Undo erase paint" wrap rather than being cut. */
 .render-task-commands { flex: none; margin: 0; padding: var(--space-2) var(--space-3); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
 /* One row however long the label: "Undo change palette" wraps inside its
-   own button instead of pushing Save onto a second row of the sheet. */
-.render-task-commands > .btn-row { flex-wrap: nowrap; }
+   own button instead of pushing Save onto a second row of the sheet. Only
+   where the words themselves do not fit (German at 125% text) does Save go
+   below: a button asks for its longest word and grows to its whole label. */
+.render-task-commands > .btn-row { flex-wrap: wrap; row-gap: var(--space-1); }
 .render-task-commands .btn { height: auto; min-height: var(--control-h-sm); padding-block: 2px; white-space: normal; }
-.render-task-commands #btn-map-document-save { flex: none; white-space: nowrap; }
+#app #tab-studio #render-studio .render-task-commands > .btn-row > .btn { flex: 1 1 auto; width: min-content; max-width: max-content; }
+#app #tab-studio #render-studio .render-task-commands #btn-map-document-save { flex: none; width: max-content; white-space: nowrap; }
 .render-task-commands > p:empty { display: none; }
 /* Closed History shares the command row, leaving the preview and task
    contents in sight on short screens. Its open list spans the panel. */
