@@ -32,6 +32,13 @@ def symbols(year):
     elif year.rotation_sign < 0:
         result['mid'] = (SYMBOLS['mid'][0], 'Midlatitude easterlies')
         result['polar'] = (SYMBOLS['polar'][0], 'Polar westerlies')
+    from .disc_worlds import disc_of
+    world_dir = getattr(year, 'source_world', None)
+    if world_dir and not year.flat_world and disc_of(world_dir) is not None:
+        if year.rotation_sign < 0:
+            result['polar'] = (SYMBOLS['polar'][0], 'Westerlies from the hub')
+        else:
+            result['polar'] = (SYMBOLS['polar'][0], 'Easterlies from the hub')
     return result
 
 

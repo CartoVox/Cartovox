@@ -1679,12 +1679,52 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
             **unavailable_note(exc),
         }
     calendar = year.calendar
+    from .disc_worlds import disc_of
+    disc = None if year.flat_world else disc_of(world_dir)
     layers = []
     for key, spec in LAYERS.items():
         if key == 'circulation' and year.orbit.get('illumination_mode') == 'fixed':
             continue  # terrestrial zonal belts are inapplicable to fixed-star illumination
         if key in ('circulation', 'itcz') and year.flat_world:
             continue  # a flat world's sun makes no latitude belts
+        if key == "storm" and year.flat_world:
+            spec = {**spec, "note": Text(
+                "Sea warm enough to feed a cyclone where the sheet spins "
+                "hard enough for one to form. A climatology, not a storm.")}
+        elif key == "storm" and disc is not None:
+            spec = {**spec, "note": Text(
+                "Sea warm enough to feed a cyclone where the disc spins "
+                "hard enough for one to form, nearer the rim than the hub. "
+                "A climatology, not a storm.")}
+        if key == "sea_temperature" and year.flat_world:
+            spec = {**spec, "note": Text(
+                "Sea surface temperature for that step, from the saved "
+                "seasonal temperature over the sea. The reading also gives "
+                "the circulation anomaly, the saved departure from that "
+                "band of the sheet's own sea.")}
+        elif key == "sea_temperature" and disc is not None:
+            spec = {**spec, "note": Text(
+                "Sea surface temperature for that step, from the saved "
+                "seasonal temperature over the sea. The reading also gives "
+                "the circulation anomaly, the saved departure from that "
+                "ring's own sea.")}
+        if key == "overturning" and year.flat_world:
+            spec = {**spec, "note": Text(
+                "The model's overturning limb, in Sverdrups, from the saved "
+                "westerlies of the mid-sheet. A profile across the sheet of "
+                "the upper limb over the sea, not a measured deep current.")}
+        elif key == "overturning" and disc is not None:
+            spec = {**spec, "note": Text(
+                "The model's overturning limb, in Sverdrups, from the saved "
+                "westerlies of the mid-disc. A profile from hub to rim of "
+                "the upper limb over the sea, not a measured deep current.")}
+        if key == "circulation" and disc is not None:
+            spec = {**spec, "note": Text(
+                "Saved surface-pressure anomaly with the warm-rim low, "
+                "mid-disc highs, hubward fronts and hub highs located along "
+                "each spoke from the hub. The model's cells are a "
+                "surface-belt schematic; the hub vortex is a separate "
+                "thermal-wind index read with the storms of the year.")}
         if key == "itcz" and year.orbit.get("illumination_mode") == "fixed":
             spec = {**spec, "label": Text("Stationary heating footprint"), "moves": False,
                     "note": Text("Projected stellar illumination proxy; stationary in longitude, "
