@@ -327,3 +327,16 @@ def test_the_roll20_script_writes_walls_and_doors_where_roll20_reads_them(tmp_pa
     assert {row["type"] for row in old} == {"path", "graphic"}
     wall = next(row for row in old if row["type"] == "path")
     assert (wall["left"], wall["top"], json.loads(wall["path"])) == (250, 40, [["M", 0, 0], ["L", 420, 0]])
+
+
+@pytest.mark.parametrize("words, kept", [("The gate\x0bis shut", "The gate\nis shut"), ("a\x00b\x1f", "ab"),
+                                         ("a cut emoji \ud83d", "a cut emoji ")])
+def test_words_xml_cannot_hold_leave_the_fantasy_grounds_module_readable(words, kept):
+    """A line break pasted from Word, and an emoji a name's length limit cut
+    in half, made a module Fantasy Grounds could not open."""
+    from world.vtt_exporters import fgu_module
+    data = fgu_module(_sample_png(60, 40), name=words, pins=[{"x": 5, "y": 5, "label": words, "body": words}])
+    with zipfile.ZipFile(io.BytesIO(data)) as pack:
+        root = ET.fromstring(pack.read("db.xml"))
+        assert ET.fromstring(pack.read("definition.xml")).findtext("name") == kept.strip()
+    assert root.findtext("encounter/id-00001/name") == kept.strip()

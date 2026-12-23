@@ -2200,6 +2200,12 @@ renderHistory();
 inspector.render();
 depthCount();
 controls();
+// A town grown in the Empire Builder brings its name and its people.
+if(params.get('name')&&!params.has('city')&&!state.placeId){
+ node('city-name').value=params.get('name').slice(0,80);
+ const people=Math.round(Number(params.get('population')));
+ if(people>0)setPopulation(Math.min(people,POPULATION_MAX));
+}
 // Only fold a blank form. Linked places and incoming plans keep their setup.
 const blankStart = [...params.keys()].every(key => key === 'start') && params.get('start') !== 'world';
 if (blankStart && !node('city-quick').hidden) showSettings(false);

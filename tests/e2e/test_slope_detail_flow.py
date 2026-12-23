@@ -160,3 +160,33 @@ def test_slope_detail_rebuilds_a_ringworld_and_swaps_back(atlas_page):
         page.evaluate("atlasAppSettings.set({appearance: {language: 'en'}})")
         atlas_page.leave()
         shutil.rmtree(world_dir, ignore_errors=True)
+
+
+@pytest.mark.viewports('desktop', reason='what the panel knows of a running rebuild does not depend on the window')
+def test_a_rebuild_found_running_gives_its_buttons_back_when_it_ends(atlas_page):
+    """The page was reloaded in the middle of a rebuild: the panel finds it
+    running and waits. When it ended, Rebuild and Swap used to stay disabled."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    job = {"status": "running", "kind": "world_slope_detail"}
+    estimate = {"estimated_bytes": 1000, "current_bytes": 0, "peak_ram_bytes": 1000, "estimated_seconds": 1,
+                "fits_memory": True, "fits_budget": True, "tiers": []}
+    page.route("**/api/worlds/slope-world/continents", lambda route: route.fulfill(json={"continents": []}))
+    page.route("**/api/worlds/slope-world/world-slope-curve", lambda route: route.fulfill(json={
+        "std_cell_km": 10, "hardware": {"cores": 4, "avail_ram_bytes": 1e9, "auto_max_per": 16},
+        "curve": {"knots": [[0, 10], [60, 1]], "max_per": 16}, "estimate": estimate,
+        "previous": {"exists": True, "timestamp": "today"}}))
+    page.route("**/api/generate/status?world_id=slope-world", lambda route: route.fulfill(json=job))
+    page.evaluate("""async () => {
+      window.slopePanel = AtlasSlopeDetailCurve.create(document, window);
+      slopePanel.worldOpened({id: 'slope-world', name: 'Slope'}, {});
+      await slopePanel.open();
+    }""")
+    run, swap = page.locator('#btn-slope-detail-run'), page.locator('#btn-slope-detail-swap')
+    expect(run).to_be_disabled()
+    expect(swap).to_be_disabled()
+    job["status"] = "completed"
+    expect(run).to_be_enabled(timeout=15_000)
+    expect(swap).to_be_enabled()
+    expect(page.locator('#slope-detail-status')).not_to_contain_text('running')
+    page.evaluate("slopePanel.worldOpened(null, null)")

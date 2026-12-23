@@ -212,16 +212,16 @@
       const outlining = drawing && draft.shape === 'area';
       const form = field('form', { id: 'hotspot-editor', class: `hotspot-editor${outlining ? ' is-outlining' : ''}` }, body);
       form.addEventListener('submit', event => { event.preventDefault(); save(); });
-      if (draft.host) field('h4', { text: draft.id ? 'Edit hotspot' : 'New hotspot' }, form);
+      if (draft.host) field('h4', { text: t(draft.id ? 'Edit hotspot' : 'New hotspot') }, form);
       field('p', { class: 'lore-feature-meta', text: draft.shape === 'area'
-        ? `An area of ${draft.area.length} point${draft.area.length === 1 ? '' : 's'}`
+        ? t(draft.area.length === 1 ? 'An area of {count} point' : 'An area of {count} points', { count: draft.area.length })
         : place(draft.lat, draft.lon) }, form);
-      const labelRow = field('label', { text: 'Label ' }, form);
+      const labelRow = field('label', { text: `${t('Label')} ` }, form);
       const label = field('input', { id: 'hotspot-label', type: 'text', maxlength: '80', autocomplete: 'off' }, labelRow);
       label.value = draft.label || '';
-      const shapeRow = field('label', { text: 'Shape ' }, form);
+      const shapeRow = field('label', { text: `${t('Shape')} ` }, form);
       const shape = field('select', { id: 'hotspot-shape' }, shapeRow);
-      for (const [value, text] of SHAPES) shape.append(new Option(text, value));
+      for (const [value, text] of SHAPES) shape.append(new Option(t(text), value));
       shape.value = draft.shape;
       shape.addEventListener('change', () => {
         capture();
@@ -238,7 +238,7 @@
         const tools = field('div', { class: 'hotspot-area-tools' }, form);
         field('span', { id: 'hotspot-area-count', text: t(draft.area.length === 1 ? '{count} point' : '{count} points', {count:draft.area.length}) }, tools);
         const drawButton = field('button', { type: 'button', id: 'hotspot-area-draw', class: 'btn btn-ghost btn-sm',
-          'aria-pressed': String(drawing), text: drawing ? t('Finish') : 'Add points' }, tools);
+          'aria-pressed': String(drawing), text: t(drawing ? 'Done' : 'Add points') }, tools);
         drawButton.addEventListener('click', () => { capture(); setDrawing(!drawing); render(); });
         const undo = field('button', { type: 'button', id: 'hotspot-area-undo', class: 'btn btn-ghost btn-sm',
           text: t('Undo last point') }, tools);
@@ -247,7 +247,7 @@
           capture(); draft.area.pop(); syncDraft(); render();
         });
       }
-      const kindRow = field('label', { text: 'Opens ' }, form);
+      const kindRow = field('label', { text: `${t('Opens')} ` }, form);
       const kind = field('select', { id: 'hotspot-kind' }, kindRow);
       for (const [value, text] of KINDS) kind.append(new Option(t(text), value));
       kind.value = draft.kind;
@@ -255,7 +255,7 @@
         capture(); draft.kind = kind.value; draft.target = null;
         render(); node('hotspot-kind')?.focus();
       });
-      const targetRow = field('label', { text: 'Destination ' }, form);
+      const targetRow = field('label', { text: `${t('Destination')} ` }, form);
       const target = field('select', { id: 'hotspot-target' }, targetRow);
       const options = choicesFor(draft.kind);
       if (!options.length) target.append(new Option(t('Nothing of this kind yet'), ''));
@@ -276,17 +276,17 @@
       target.addEventListener('change', update);
       label.addEventListener('input', update);
       update();
-      const noteRow = field('label', { text: 'Note (optional) ' }, form);
+      const noteRow = field('label', { text: `${t('Note (optional)')} ` }, form);
       const noteBox = field('textarea', { id: 'hotspot-note', rows: '2', maxlength: '500' }, noteRow);
       noteBox.value = draft.note || '';
       field('p', { id: 'hotspot-editor-status', role: 'status', text: note }, form);
       const actions = field('div', { class: 'lore-feature-actions' }, form);
-      const saveButton = field('button', { type: 'submit', class: 'btn btn-primary btn-sm', text: 'Save hotspot' }, actions);
+      const saveButton = field('button', { type: 'submit', class: 'btn btn-primary btn-sm', text: t('Save hotspot') }, actions);
       saveButton.disabled = busy || !options.length;
-      field('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Cancel' }, actions)
+      field('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: t('Cancel') }, actions)
         .addEventListener('click', close);
       if (draft.id) {
-        field('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Remove hotspot' }, actions)
+        field('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: t('Remove hotspot') }, actions)
           .addEventListener('click', remove);
       }
       if (!draft.host) context.showCard?.();
@@ -350,17 +350,19 @@
       host.replaceChildren();
       const card = field('div', { class: 'hotspot-card', 'data-hotspot': pin.id }, host);
       field('h4', { text: pin.label }, card);
-      field('p', { class: 'lore-feature-meta', text: `${pin.area ? 'Area' : 'Pin'} · ${pin.map ? 'this working map' : 'the World map'}` }, card);
-      field('p', { text: pin.note || `Opens ${describeTarget(pin.target)}.` }, card);
-      if (!pin.available) field('p', { class: 'hotspot-gone', text: 'Its destination has gone. Edit the hotspot to choose another.' }, card);
+      field('p', { class: 'lore-feature-meta', text: t(pin.area
+        ? (pin.map ? 'Area on this working map' : 'Area on the World map')
+        : (pin.map ? 'Pin on this working map' : 'Pin on the World map')) }, card);
+      field('p', { text: pin.note || t('Opens {view}.', { view: describeTarget(pin.target) }) }, card);
+      if (!pin.available) field('p', { class: 'hotspot-gone', text: t('Its destination has gone. Edit the hotspot to choose another.') }, card);
       const actions = field('div', { class: 'lore-feature-actions' }, card);
       const opens = OPENS[pin.target.kind] || 'Open';
-      const open_ = field('button', { type: 'button', class: 'btn btn-primary btn-sm', 'data-hotspot-open': pin.id, text: opens }, actions);
+      const open_ = field('button', { type: 'button', class: 'btn btn-primary btn-sm', 'data-hotspot-open': pin.id, text: t(opens) }, actions);
       open_.disabled = !pin.available;
       open_.addEventListener('click', () => open(pin.target, pin.available));
-      field('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'data-hotspot-edit': pin.id, text: 'Edit hotspot' }, actions)
+      field('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'data-hotspot-edit': pin.id, text: t('Edit hotspot') }, actions)
         .addEventListener('click', () => edit(pin.id, { host }));
-      field('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Close' }, actions)
+      field('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: t('Close') }, actions)
         .addEventListener('click', () => host.replaceChildren());
     }
 
@@ -395,7 +397,7 @@
             detail: 'The map is redrawn once the hotspot is written.' } });
         busy = false;
         close();
-        context.announce?.('completed', `Hotspot “${label}” saved.`);
+        context.announce?.('completed', t('Hotspot “{label}” saved.', { label }));
       } catch (error) {
         status(error.message);
       } finally { busy = false; if (draft) render(); }
@@ -415,14 +417,14 @@
           notice: { title: 'Still removing the hotspot',
             detail: 'The map is redrawn once the hotspot is gone.' } });
         close();
-        context.announce?.('completed', 'Hotspot removed.');
+        context.announce?.('completed', t('Hotspot removed.'));
       } catch (error) { status(error.message); } finally { busy = false; }
     }
 
     function open(target, available = true) {
       if (!target) return;
       if (!available) {
-        context.announce?.('unavailable', 'This hotspot’s destination has gone. Edit the hotspot to choose another.');
+        context.announce?.('unavailable', t('Its destination has gone. Edit the hotspot to choose another.'));
         return;
       }
       if (target.kind === 'scene') {

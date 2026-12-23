@@ -830,6 +830,41 @@ def _disc_seasons(world_dir: str, layer: str, season_names: Sequence[str],
     return out
 
 
+def _region_seasons(shown, layer: str, season_names: Sequence[str],
+                    frames: List[Dict[str, Any]]) -> bool:
+    """A region world's seasons read on the region's own map, in place in
+    ``frames``: its temperature and its rainfall, a yearly rate in mm. False
+    for a layer that map does not hold, or a region not built from the world
+    as it is (the planet's cells inside the region stand)."""
+    field = {"temperature": "season_{}_temperature", "precip_raw": "season_{}_precip_mm"}.get(layer)
+    if field is None:
+        return False
+    names = {name: field.format(name) for name in season_names}
+    fields = shown.built(tuple(names.values()))
+    if fields is None:
+        return False
+    read = {}
+    for season, name in names.items():
+        values = np.asarray(fields[name], dtype=float)
+        values = values[np.isfinite(values)]
+        if not values.size:
+            return False
+        read[season] = {"min": round(float(values.min()), 3), "max": round(float(values.max()), 3),
+                        "mean": round(float(values.mean()), 3)}
+    for frame in frames:
+        frame.update(read[frame["season"]])
+    return True
+
+
+def _region_note(on_map: bool) -> Text:
+    """How a region world's seasons were read."""
+    if on_map:
+        return Text("The range and the mean are read on the region's own map, over the region "
+                    "alone. Four seasonal samples do not describe individual months.")
+    return Text("The range and the mean are read from the planet's coarser map, over the region "
+                "alone. Four seasonal samples do not describe individual months.")
+
+
 def _layer_field(layer: str, season: str) -> str:
     return SEASONAL_LAYERS[layer].get("field", "season_{season}_" + layer).format(season=season)
 
@@ -923,6 +958,10 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
     # sea the disc never shows.
     from .disc_worlds import disc_of
     disc = disc_of(world_dir)
+    # A region world is read over its region: the planet it lies on is out
+    # of its author's sight.
+    from .home_climate import window
+    shown = window(world_dir) if disc is None else None
     from .calendar import seasonless
     from .planar_grid import sheet_grid, sheet_of
     sheet = sheet_of(cfg)
@@ -989,12 +1028,26 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
                     (np.degrees(latitudes) >= 90.0 - float(disc["rim_deg"]))[:, None], values.shape)
                 area = np.where(on_disc, area, 0.0)
                 region = values[on_disc]
+            if shown is not None:
+                cells = shown.cells(values.shape)
+                region = values[cells]
             if SEASONAL_LAYERS[layer].get("land_only") and "land" in available:
                 if land_frame is None:
                     from .grid_sampling import box_grid
                     land_frame = box_grid(np.asarray(data["land"], dtype=np.float32),
                                           values.shape) > 0
-                if land_frame.any():
+                if shown is not None:
+                    over_land = land_frame[cells]
+                    if not over_land.any():
+                        return {
+                            "schema_version": SCHEMA_VERSION, "available": False, "layer": layer,
+                            "region": True,
+                            "layers": [{"id": key, **value} for key, value in SEASONAL_LAYERS.items()],
+                            "note": Text("The planet's map has no land in this region large enough to "
+                                         "carry this layer. Read another layer."),
+                        }
+                    region = region[over_land]
+                elif land_frame.any():
                     area = np.where(land_frame, area, 0.0)
                     region = values[land_frame & (area > 0.0)]
             frames.append({
@@ -1002,7 +1055,7 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
                 "shape": list(values.shape),
                 "min": round(float(region.min()), 3),
                 "max": round(float(region.max()), 3),
-                "mean": round(area_mean(values, area), 3),
+                "mean": round(float(region.mean()) if shown is not None else area_mean(values, area), 3),
             })
             if at:
                 height, width = values.shape
@@ -1035,6 +1088,7 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
     # A built disc's year is read on its own map, finer than its globe.
     on_map = (_disc_seasons(world_dir, layer, season_names, frames, point_series, at)
               if disc is not None else None)
+    on_region_map = shown is not None and _region_seasons(shown, layer, season_names, frames)
     return {
         "schema_version": SCHEMA_VERSION,
         "available": True,
@@ -1048,8 +1102,9 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
         "flat": sheet is not None,
         "disc": disc is not None,
         "disc_map": on_map,
+        "region": shown is not None,
         "at_point": point_series or None,
-        "resolution_note": (Joined([
+        "resolution_note": (_region_note(on_region_map) if shown is not None else Joined([
             _frame_resolution_note(frames[0]["shape"], native_shape, disc is not None),
             Text("These legacy frames use a cropped extent; re-simulate for full coverage.")])
             if legacy_extent else
@@ -1060,7 +1115,10 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
             "legacy_cropped_extent": legacy_extent,
             "provenance": "derived from saved seasonal fields",
             "frame_grid_shape": frames[0]["shape"], "simulation_grid_shape": list(native_shape),
-            "mean_scope": ("land, weighted by spherical cell area"
+            "mean_scope": ("the region's land" if shown is not None
+                           and SEASONAL_LAYERS[layer].get("land_only")
+                           else "the region" if shown is not None
+                           else "land, weighted by spherical cell area"
                            if SEASONAL_LAYERS[layer].get("land_only")
                            else "the disc, weighted by its cells' area" if disc is not None
                            else "the whole sheet, weighted by its cells' area" if sheet is not None
@@ -1589,21 +1647,47 @@ def climate_measures(world_dir: str) -> Dict[str, Any]:
     """The world's climate and water as a review compares them, read from
     its saved fields: land rain and warmth, the shares of land under desert,
     forest, wetland, ice and lakes, the river channels, and a digest of the
-    terrain so the review can say whether the ground moved."""
+    terrain so the review can say whether the ground moved.
+
+    A region world and a disc are measured over the part they show
+    (world/home_climate.py): on its own map, and under ``window`` from the
+    planet's cells there, for a review whose other side has no built map."""
     import hashlib
 
-    from .biomes import BIOME_INDEX
+    from .home_climate import window
 
     fields = _read_fields(world_dir, REVIEW_FIELDS)
     elevation = np.asarray(fields["elevation"])
-    land = (np.asarray(fields["land"], dtype=bool) if "land" in fields
-            else elevation > 0.0)
+    terrain = hashlib.sha256(np.ascontiguousarray(elevation).tobytes()).hexdigest()
+    if "land" not in fields:
+        fields["land"] = elevation > 0.0
     rows = np.arange(elevation.shape[0])
     latitude = np.deg2rad(90.0 - (rows + 0.5) * 180.0 / elevation.shape[0])
     area = np.broadcast_to(np.cos(latitude)[:, None], elevation.shape)
     if "flat_inside" in fields:
         # A flat world's cells are all one size, and the void is no world.
         area = np.asarray(fields["flat_inside"], dtype=float)
+    shown = window(world_dir)
+    if shown is None:
+        return {**_measures(fields, area), "terrain": terrain}
+    cells = shown.cells(elevation.shape)
+    inside = {name: np.asarray(values)[cells] for name, values in fields.items()}
+    over = _measures(inside, area[cells] if "flat_inside" in fields else np.ones(len(cells[0])))
+    # A channel counts once however many points read its cell.
+    over["river_cells"] = 0 if "is_river" not in fields else int(np.count_nonzero(
+        shown.covers(elevation.shape) & np.asarray(fields["is_river"], dtype=bool)
+        & np.asarray(fields["land"], dtype=bool)))
+    out = {**over, "scope": shown.scope, "window": over, "terrain": terrain}
+    own = shown.built([name for name in REVIEW_FIELDS if name not in ("elevation", "flat_inside")])
+    if own is not None:
+        out.update(_measures(own, np.ones(len(own["land"]))), on_map=True)
+    return out
+
+
+def _measures(fields: Mapping[str, np.ndarray], area: np.ndarray) -> Dict[str, Any]:
+    """The measures of ``fields``, each cell counted by its ``area``."""
+    from .biomes import BIOME_INDEX
+    land = np.asarray(fields["land"], dtype=bool)
     land_area = float(area[land].sum())
 
     def share(mask) -> Optional[float]:
@@ -1617,15 +1701,15 @@ def climate_measures(world_dir: str) -> Dict[str, Any]:
         return round(float(np.average(np.asarray(fields[name], dtype=float)[land],
                                       weights=area[land])), 1)
 
-    empty = np.zeros(elevation.shape, dtype=bool)
-    biome = np.asarray(fields.get("biome_id", np.full(elevation.shape, -1)))
+    empty = np.zeros(land.shape, dtype=bool)
+    biome = np.asarray(fields.get("biome_id", np.full(land.shape, -1)))
 
     def biomes(names) -> np.ndarray:
         return np.isin(biome, [BIOME_INDEX[name] for name in names if name in BIOME_INDEX])
 
     rain = fields.get("precip_annual")
     return {
-        "planet_rain_mm": (None if rain is None else round(float(np.average(
+        "planet_rain_mm": (None if rain is None or not float(area.sum()) else round(float(np.average(
             np.asarray(rain, dtype=float), weights=area)), 1)),
         "land_rain_mm": land_mean("precip_annual"),
         "land_temperature_c": land_mean("temp_annual"),
@@ -1636,7 +1720,6 @@ def climate_measures(world_dir: str) -> Dict[str, Any]:
         "lake_share": share(np.asarray(fields.get("lake", empty), dtype=bool)),
         "river_cells": int(np.count_nonzero(
             np.asarray(fields.get("is_river", empty), dtype=bool) & land)),
-        "terrain": hashlib.sha256(np.ascontiguousarray(elevation).tobytes()).hexdigest(),
     }
 
 
@@ -1654,11 +1737,21 @@ REVIEW_ROWS = (
 )
 
 
+#: The first row's name on a world read over the part it shows.
+REVIEW_OVER = {"region": "Mean rainfall over the region", "disc": "Mean rainfall over the disc"}
+
+
 def climate_review(before: Mapping[str, Any], after: Mapping[str, Any], *,
                    label: str = "") -> Dict[str, Any]:
     """Before and after of a climate change, row by row, and whether the
     terrain stood still (``terrain_kept``)."""
-    rows = [{"key": key, "label": text, "unit": unit,
+    if before.get("on_map") != after.get("on_map"):
+        # The region's own map was built on one side only: like is compared
+        # with like, on the planet's cells there.
+        before = {**before, **(before.get("window") or {})}
+        after = {**after, **(after.get("window") or {})}
+    over = REVIEW_OVER.get(str(after.get("scope")))
+    rows = [{"key": key, "label": over if over and key == "planet_rain_mm" else text, "unit": unit,
              "before": before.get(key), "after": after.get(key)}
             for key, text, unit in REVIEW_ROWS
             if before.get(key) is not None and after.get(key) is not None]

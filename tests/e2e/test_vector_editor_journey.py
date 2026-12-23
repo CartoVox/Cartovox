@@ -59,3 +59,54 @@ def test_direct_vector_editor_edit_node_recalculate_and_undo(atlas_page):
     expect(page.locator("#vec-revision")).to_have_text("Saved · revision 2")
     page.locator("#vec-close").click()
     expect(dialog).not_to_be_visible()
+
+
+def test_a_node_moved_while_the_last_save_is_out_is_kept(atlas_page):
+    """The answer to the first move used to take the second node out of the hand
+    and put its old place back."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_tool("#btn-vector-editor")
+    page.select_option("#vec-kind-filter", "all")
+    nodes = page.locator("#vec-svg .vec-node")
+    expect(nodes.first).to_be_visible(timeout=15_000)
+    held = []
+    page.route("**/vector-edits", lambda route: held.append(route) if route.request.method == "PATCH"
+               and not held else route.fallback())
+
+    def grab(index):
+        box = nodes.nth(index).bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        return x, y
+
+    x, y = grab(0)
+    with page.expect_request(lambda request: request.method == "PATCH"):
+        page.mouse.move(x + 20, y + 12, steps=3)
+        page.mouse.up()
+    x, y = grab(2)
+    page.mouse.move(x + 10, y - 10, steps=2)
+    with page.expect_response(lambda response: response.request.method == "PATCH"):
+        held[0].continue_()
+    with page.expect_response(lambda response: response.request.method == "PATCH"):
+        page.mouse.move(x + 24, y - 24, steps=3)
+        page.mouse.up()
+    expect(page.locator("#vec-status")).to_contain_text("Saved vector edit")
+    now = nodes.nth(2).bounding_box()
+    assert abs(now["x"] + now["width"] / 2 - x - 24) < 3 and abs(now["y"] + now["height"] / 2 - y + 24) < 3
+
+
+def test_a_world_whose_lines_cannot_be_read_shows_none_to_save(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_tool("#btn-vector-editor")
+    page.select_option("#vec-kind-filter", "all")
+    expect(page.locator("#vec-svg .vec-node").first).to_be_visible(timeout=15_000)
+    page.locator("#vec-close").click()
+    page.route("**/vector-edits", lambda route: route.fulfill(status=500, json={"error": "The disk is away."}))
+    atlas_page.open_world_tool("#btn-vector-editor")
+    expect(page.locator("#vec-status")).to_have_text("The disk is away.")
+    page.select_option("#vec-kind-filter", "all")
+    expect(page.locator("#vec-svg .vec-node")).to_have_count(0)
+    atlas_page.failures.console_errors.clear()

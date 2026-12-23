@@ -127,7 +127,7 @@ def _book_pages(book_dir: str, manifest: dict[str, Any]) -> list[dict[str, Any]]
         title = row["title"]
         if manifest["style"].get("chapter_numbers"):
             title = chapter_heading(title, numbers[index - 1], book_language(manifest["style"]))
-        text = without_title_heading(text.strip(), (row["title"], title))
+        text = without_title_heading(storage._printable(text).strip(), (row["title"], title))
         page = {"source": f"{row['file']}.md", "title": title, "markdown": text.strip() + "\n",
                 "file": row["file"], "scene_ids": [segment["id"] for segment in split_scenes(text)]}
         # A chapter that opens a Part carries it: every export prints the

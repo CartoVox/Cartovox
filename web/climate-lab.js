@@ -227,6 +227,7 @@
             const nativeH = Array.isArray(native) ? Number(native[0]) : 0;
             const nativeW = Array.isArray(native) ? Number(native[1]) : 0;
             const key = data.seasonless ? 'The sun keeps the same path all year, so there are no seasons.'
+              : data.region ? 'Four seasons across the region.'
               : data.disc ? 'Four seasons across the disc.'
               : nativeW === width * 2 && nativeH === height * 2
                 ? 'Four seasons at half the map’s detail ({width} × {height} cells).'
@@ -252,7 +253,7 @@
           + escapeHtml(t('{low} to {high}, {where} {mean}.', {
             low: displayMetricUnit(frame.min, data.unit, 1),
             high: displayMetricUnit(frame.max, data.unit, 1),
-            where: data.disc ? t('mean over the disc') : data.flat ? t('mean over this world') : t('global mean'),
+            where: data.region ? t('mean over the region') : data.disc ? t('mean over the disc') : data.flat ? t('mean over this world') : t('global mean'),
             mean: displayMetricUnit(frame.mean, data.unit, 1) }));
         renderResolution(data);
       }

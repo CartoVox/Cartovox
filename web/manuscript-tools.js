@@ -248,6 +248,8 @@
     let noteTimers = new Map();
     const noteEdits = new Map();
     let goalTimer = null;
+    let logging = null;
+    let tallyFor = '';
     let sprintTimer = null;
     let lastCount = new Map();
     let diffData = null;
@@ -1189,17 +1191,38 @@
     }
 
     function resetTracking() {
-      if (view.chapter) lastCount.set(`${view.bookId}/${view.chapter.chapter}`, wordCount(view.text));
+      if (!view.chapter) return;
+      lastCount.set(`${view.bookId}/${view.chapter.chapter}`, wordCount(view.text));
+      // The words still to log are one book's: another starts from none.
+      const book = `${view.worldId}/${view.bookId}`;
+      if (tallyFor === book) return;
+      tallyFor = book;
+      view.todayWritten = 0;
+      view.pendingHours = {};
+      renderGoal();
     }
 
-    globalThis.CartoVoxClose?.drain('writing-stats', () => {
-      if (!goalTimer) return;
-      cancel(goalTimer);
-      goalTimer = null;
-      return logToday();
-    });
+    /* The day's words are logged to the book they were written in before the
+       page turns to another chapter, book or world, or the app closes. */
+    async function settleWords() {
+      hub.settleCounts?.();
+      if (goalTimer) {
+        cancel(goalTimer);
+        goalTimer = null;
+        await logToday();
+      } else {
+        await logging;
+      }
+    }
 
-    async function logToday() {
+    globalThis.CartoVoxClose?.drain('writing-stats', settleWords);
+
+    function logToday() {
+      logging = writeLog().finally(() => { logging = null; });
+      return logging;
+    }
+
+    async function writeLog() {
       const book = currentBook();
       if (!book || !view.todayWritten) return null;
       const date = today();
@@ -1612,7 +1635,7 @@
       addNote, deleteNote, saveNote, resolveNote, replyToNote, removeReply, renderNotes, liveCommentCount,
       renderVersions, nameVersion, openDiff, compareVersions, setDiffOpen, renderDiffState, diffMarkdown,
       setFocus, focusActive, setFullScreen, setDim, dimActive, startSprint, stopSprint, openSession, renderSession,
-      trackWords, resetTracking, setDailyGoal, setBookGoal, renderGoal, logToday,
+      trackWords, resetTracking, settleWords, setDailyGoal, setBookGoal, renderGoal, logToday,
       openShortcuts, renderTools, stepScene,
       bindTools: bind, disposeTools: dispose,
     };

@@ -192,3 +192,35 @@ def test_stop_refinement_keeps_the_map(atlas_page, monkeypatch):
     expect(strip).to_be_hidden()
     assert actions == ['stop-refining']
     assert page.evaluate('state.activeWorldId') == world
+
+
+@pytest.mark.viewports("desktop", reason="which record the app holds does not depend on the window")
+def test_an_edit_saved_as_refinement_ends_is_not_put_back(atlas_page, monkeypatch):
+    """The finished refinement refreshes the map, then the Library. A name saved
+    meanwhile used to be replaced by the record read before it."""
+    from world import publication_work
+
+    monkeypatch.setattr(publication_work, 'status', lambda _directory, action=None: {'state': 'complete'})
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    world = page.evaluate("state.activeWorldId")
+    page.route(f"**/api/worlds/{world}", lambda route: route.fulfill(json={
+        "id": world, "names_revision": "read before", "manifest": {"resolved_config": {"width": 2}}}))
+    held = page.evaluate("""async () => {
+      const own = {activeWorldId: state.activeWorldId, worldMapShown: Promise.resolve()};
+      const head = {id: state.activeWorldId, record_part: 'head', publication: {refining: 'quick', percent: 99},
+        manifest: {resolved_config: {width: 1}}};
+      own.activeWorldData = head;
+      const shown = [];
+      const none = async () => {};
+      const actions = {loadMapCatalog: none, renderStatsStrip: none, loadSimulationHealth: none,
+        loadWorldExploration: none, renderWorldDashboard: world => shown.push(world.names_revision),
+        // The author's rename is answered while the Library is read again.
+        loadArchive: async () => { own.activeWorldData = {...own.activeWorldData, names_revision: 'renamed'}; }};
+      const visit = new AbortController();
+      AtlasWorldOpening.create({t: key => key, actions, state: own}).watchPublication(head, visit.signal);
+      while (!shown.length) await new Promise(done => setTimeout(done, 50));
+      visit.abort();
+      return [own.activeWorldData.names_revision, ...shown];
+    }""")
+    assert held == ['renamed', 'renamed']

@@ -363,7 +363,14 @@
       const revision = ++searchRevision;
       const world = view.worldId;
       const scope = el('manuscript-find-scope')?.value || 'book';
-      const current = () => revision === searchRevision && world === view.worldId && book.id === view.bookId;
+      const current = () => {
+        if (revision !== searchRevision) return false;
+        if (world === view.worldId && book.id === view.bookId) return true;
+        // Another book or world is open: nothing is being searched in it.
+        view.searchBusy = false;
+        renderSearch();
+        return false;
+      };
       try {
         const chapters = [];
         let truncated = false;

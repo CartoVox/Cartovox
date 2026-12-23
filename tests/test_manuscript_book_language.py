@@ -151,3 +151,30 @@ def test_a_prologue_or_front_matter_takes_no_chapter_number(tmp_path):
         out = json.loads(subprocess.run([NODE, "-e", script], capture_output=True, text=True,
                                         check=True).stdout)
         assert out == ["Front matter", "Prologue", "Chapter 1: The Ford", "Chapter 2: The Bell"]
+
+
+@pytest.mark.parametrize("form", ["docx", "epub"])
+def test_a_control_character_from_an_old_text_file_leaves_the_book_readable(tmp_path, form):
+    """An escape or a printer's code in an imported text made a Word file
+    Word called damaged, and an e-book no reader opened."""
+    import xml.etree.ElementTree as ET
+    world = _book(tmp_path, dedication="For \x01you,\x0bas Word breaks a line.\x0cAnd a page.")
+    create_chapter(world, "Book", "Old", markdown="The \x1bold\x02 road.\n")
+    with zipfile.ZipFile(export_book(world, "Book", form)["path"]) as bundle:
+        parts = {name: bundle.read(name) for name in bundle.namelist()
+                 if name.endswith((".xml", ".xhtml", ".opf", ".ncx"))}
+    for name, data in parts.items():
+        ET.fromstring(data)
+    assert any("The old road." in data.decode("utf-8") for data in parts.values())
+
+
+def test_a_control_character_leaves_a_beta_readers_and_a_transferred_word_file_readable():
+    import io
+    import xml.etree.ElementTree as ET
+    from world.manuscript.docx_roundtrip import build_beta_docx_bytes
+    from world.writing_interchange import _combined_docx
+    words = "The \x1bold road."
+    for data in (build_beta_docx_bytes("One", words), _combined_docx([{"title": "One", "markdown": words}])):
+        with zipfile.ZipFile(io.BytesIO(data)) as bundle:
+            ET.fromstring(bundle.read("word/document.xml"))
+            assert "The old road." in bundle.read("word/document.xml").decode("utf-8")

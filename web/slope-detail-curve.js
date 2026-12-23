@@ -146,6 +146,8 @@
       estimateTimer: 0,
       version: 0,
       running: false,
+      adopted: false,
+      adoptTimer: 0,
     };
     let initialized = false;
 
@@ -773,19 +775,32 @@
     }
 
     /* A slope job already running for this world (the panel reopened, the
-       page reloaded): the build window follows it; the panel waits. */
+       page reloaded): the build window follows it; the panel waits, and
+       asks again until it has ended. */
     async function adoptRunning() {
+      const world = state.world;
+      win.clearTimeout(state.adoptTimer);
+      if (!world || (state.running && !state.adopted)) return;
+      let live = state.adopted;
       try {
-        const response = await win.fetch(`/api/generate/status?world_id=${encodeURIComponent(state.world)}`);
-        if (!response.ok) return;
-        const body = await readJson(response);
-        if (SLOPE_KINDS.includes(body.kind) && ['running', 'queued'].includes(body.status)) {
-          state.running = true;
-          renderEstimate();
-          setStatus(t('A slope detail rebuild is running; follow it in the build window.'));
+        const response = await win.fetch(`/api/generate/status?world_id=${encodeURIComponent(world)}`);
+        if (response.ok) {
+          const body = await readJson(response);
+          live = SLOPE_KINDS.includes(body.kind) && ['running', 'queued'].includes(body.status);
         }
       } catch (_error) {
-        // Nothing running.
+        // No answer: what was known stands.
+      }
+      if (world !== state.world || (state.running && !state.adopted)) return;
+      if (live) {
+        state.running = state.adopted = true;
+        renderEstimate();
+        setStatus(t('A slope detail rebuild is running; follow it in the build window.'));
+        win.clearTimeout(state.adoptTimer);
+        state.adoptTimer = win.setTimeout(adoptRunning, 3000);
+      } else if (state.adopted) {
+        state.running = state.adopted = false;
+        await loadProfile();
       }
     }
 
@@ -827,7 +842,8 @@
       if (changed) {
         state.version += 1;
         state.profile = null;
-        state.running = false;
+        state.running = state.adopted = false;
+        win.clearTimeout(state.adoptTimer);
         close();
       }
     }

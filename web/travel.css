@@ -321,6 +321,8 @@ body[data-active-tab="studio"] #app > .society-dialog.travel-sheet-panel[data-ma
 /* The longest origin name ("Westhaven · Westreach") keeps its whole words
    and the arrow in the Contagion map's narrow controls. */
 #travel-contagion-origin { min-width: 12rem; }
+/* A long town and realm need the whole row. */
+.society-controls > label:has(> #travel-contagion-origin) { grid-column: 1 / -1; }
 }
 
 @layer workspaces {
