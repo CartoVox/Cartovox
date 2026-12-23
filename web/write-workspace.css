@@ -161,6 +161,11 @@ body.write-workspace-ready {
 :where(body.write-workspace-ready) #tab-manuscript .write-rail-book select {
   width: 100%;
   max-width: none;
+  /* A long book title wraps onto more lines instead of being cut off
+     at the rail's edge. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
 }
 
 
@@ -578,8 +583,8 @@ body.write-workspace-ready {
   margin: 0 0 var(--space-1);
 }
 
-/* The selector takes the column's whole width, so a long book title is
-   shown whole rather than cut off; Manage sits on its caption's line. */
+/* The selector takes the column's whole width and wraps a long book
+   title, so the title is shown whole; Manage sits on its caption's line. */
 :where(body.write-workspace-ready) #tab-manuscript .write-rail-book > label {
   display: grid;
   grid-column: 1 / -1;

@@ -39,6 +39,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .travel_settings import season_choices
 from .ui_text import Figure, Joined, Text
 
 #: The ways to travel a region. Speeds are km/h on level ground in good
@@ -346,7 +347,7 @@ def catalog(world_dir: str) -> Dict[str, Any]:
         "places": places,
         "modes": [{"id": key, "label": row["label"], "hours_per_day": row["hours_per_day"]}
                   for key, row in MODES.items()],
-        "seasons": [{"id": key, "label": value} for key, value in SEASONS.items()],
+        "seasons": season_choices(world_dir),
         "profiles": [{"id": key, "label": row["label"], "description": row["description"]}
                      for key, row in PROFILES.items()],
         "history_branches": [{"id": "canon", "title": "Canon"}],
@@ -991,19 +992,39 @@ def _quay(held, port: Mapping[str, Any], disc: Mapping[str, Any]) -> Optional[Tu
     return _nearest(np.isin(parts, sorted(rim)), _cell(port), INLET_KM / held["g"].cell_km)
 
 
-def _harbour(held, place: Mapping[str, Any], disc: Mapping[str, Any]):
-    """The harbour a journey over the Edge takes ship at from ``place``:
-    itself if it is a port on water that reaches the rim, else the nearest
-    such port, by plane km."""
+def _ranked_harbours(held, place: Mapping[str, Any], disc: Mapping[str, Any]):
+    """The harbours a journey over the Edge may take ship at from ``place``,
+    nearest first by plane km: itself alone if it is a port on water that
+    reaches the rim, else every port on such water."""
     from .disc_worlds import plane_km
 
     if place.get("port") and _quay(held, place, disc):
-        return place
+        return [place]
     x0, y0 = plane_km(disc, float(place["lat"]), float(place["lon"]))
     ranked = sorted((p for p in held["record"]["places"] if p.get("port")),
                     key=lambda p: math.hypot(*(np.subtract(
                         plane_km(disc, float(p["lat"]), float(p["lon"])), (x0, y0)))))
-    return next((p for p in ranked if _quay(held, p, disc)), None)
+    return [p for p in ranked if _quay(held, p, disc)]
+
+
+def _harbour(held, place: Mapping[str, Any], disc: Mapping[str, Any]):
+    """The harbour a journey over the Edge takes ship at from ``place``:
+    itself if it is a port on water that reaches the rim, else the nearest
+    such port, by plane km."""
+    ranked = _ranked_harbours(held, place, disc)
+    return ranked[0] if ranked else None
+
+
+def _overland_label(held, mode: str, start: Tuple[int, int], season: str,
+                    profile: str) -> Tuple[np.ndarray, int]:
+    """The connected passable ground from ``start``, labelled as one part:
+    eight-connected cells a land journey may stand on. Slope can still keep
+    :func:`search` from a cell this marks, so a harbour here is tried and
+    the next nearest taken if the walk fails."""
+    import cv2
+    pace = land_speeds(held, mode, season, profile)
+    labels = cv2.connectedComponents((pace > 0.0).astype(np.uint8), connectivity=8)[1]
+    return labels, int(labels[start])
 
 
 #: The sea is weighed at about this many cells across to choose where a ship
@@ -1096,12 +1117,13 @@ def solve_across(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
                  season: str = "annual", party_size: int = 4,
                  profile: str = "balanced") -> Dict[str, Any]:
     """A journey between places on a two-sided disc's faces
-    (world/disc_faces.py): over land to a harbour on the first face, by sea
-    out to the rim and over the Edge, which costs
-    :data:`EDGE_CROSSING_HOURS` more, then to a harbour on the other face
-    and over land again. Places on the same face are routed on that face
-    alone. Where the author made the faces' peoples unaware of each other
-    the way is still planned, with a warning that it is unknown country."""
+    (world/disc_faces.py): over land to the nearest harbour on the first
+    face that can be reached over the ground, by sea out to the rim and
+    over the Edge, which costs :data:`EDGE_CROSSING_HOURS` more, then to a
+    harbour on the other face and over land again. Places on the same face
+    are routed on that face alone. Where the author made the faces' peoples
+    unaware of each other the way is still planned, with a warning that it
+    is unknown country."""
     back = _back_face(world_dir)
     if back is None:
         raise RegionTravelError(Text("Unknown route endpoint"))
@@ -1124,18 +1146,41 @@ def solve_across(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
     legs: List[Dict[str, Any]] = []
     harbours = []
     for k, side in enumerate(faces):
-        port = _harbour(side["held"], side["place"], back)
-        if port is None:
+        ranked = _ranked_harbours(side["held"], side["place"], back)
+        if not ranked:
             raise RegionRouteUnavailable(
                 Text("No harbour on the back of the disc to sail over the Edge from")
                 if side["face"] == "back" else
                 Text("No harbour on the front of the disc to sail over the Edge from"))
+        port = None
+        found = None
+        labels = None
+        label = 0
+        for candidate in ranked:
+            if candidate["id"] == side["place"]["id"]:
+                port = candidate
+                break
+            if labels is None:
+                labels, label = _overland_label(side["held"], land, _cell(side["place"]),
+                                                season, profile)
+            cell = _cell(candidate)
+            if label == 0 or int(labels[cell]) != label:
+                continue
+            ends = (side["place"], candidate) if k == 0 else (candidate, side["place"])
+            try:
+                path, hours = search(side["held"], land, _cell(ends[0]), _cell(ends[1]),
+                                     season=season, profile=profile)
+            except RegionRouteUnavailable:
+                continue
+            port = candidate
+            found = (path, hours, ends)
+            break
+        if port is None:
+            raise RegionRouteUnavailable(_unreachable(land))
         harbours.append(port)
-        if port["id"] == side["place"]["id"]:
+        if found is None:
             continue
-        ends = (side["place"], port) if k == 0 else (port, side["place"])
-        path, hours = search(side["held"], land, _cell(ends[0]), _cell(ends[1]),
-                             season=season, profile=profile)
+        path, hours, ends = found
         leg = _leg(side["held"], land, path, hours, season, float(ends[0]["lat"]),
                    start=ends[0]["name"], end=ends[1]["name"])
         leg["route"] = _geometry(side["held"]["g"], leg.pop("path"))
@@ -1248,6 +1293,8 @@ def route_weather(world_dir: str, *, face: str = "front", **options: Any) -> Dic
         from .region_peoples import _sample_world
         offsets = [np.asarray(g.fields["temp_annual"], dtype=np.float64)
                    - _sample_world(data, "temp_annual", g.lat, g.lon, False) for g in grounds]
+    from .disc_worlds import disc_of
+    other_half = "back" if disc_of(world_dir) is not None else "southern"
     rows = (result.get("chosen") or {}).get("timeline") or []
     for row in rows:
         k = side_of(float(row["lat"]))
@@ -1267,7 +1314,7 @@ def route_weather(world_dir: str, *, face: str = "front", **options: Any) -> Dic
             date = row.get("date", "")
             if isinstance(date, Joined) and date.parts:
                 # The date's last piece is its season (weather_year.date_label).
-                row["date"] = Joined([*date.parts[:-1], season_words("southern", local, bool(row.get("by_light")))],
+                row["date"] = Joined([*date.parts[:-1], season_words(other_half, local, bool(row.get("by_light")))],
                                      date.separator)
             else:
                 row["date"] = str(date).replace("northern " + northern, "southern " + local)

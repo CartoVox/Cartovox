@@ -129,8 +129,8 @@ def test_compression_uses_wrapped_pack_neighbours_and_leaves_open_water_unmeasur
     pack[-1, [-1, 0, 1]] = True
     land = np.zeros(shape, dtype=bool)
     land[0, 1] = True
-    year = SimpleNamespace(shape=shape, land=land, radius_km=6371.,
-                           latitude_deg=np.array([67.5, 22.5, -22.5, -67.5]))
+    across = 6371. * (2 * np.pi / shape[1]) * np.cos(np.deg2rad([67.5, 22.5, -22.5, -67.5]))
+    year = SimpleNamespace(shape=shape, land=land, cells_km=lambda: (across, 6371. * np.pi / shape[0]))
     east = np.full(shape, -100.)
     east[0, [-1, 0, 1]] = [2., 1., 0.]
     east[-1, [-1, 0, 1]] = [0., 1., 2.]

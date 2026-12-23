@@ -105,17 +105,11 @@ def _moon_word(phase: Optional[float]) -> Optional[str]:
 
 def _phase_for_day(year, day: float) -> float:
     """The blend phase whose calendar day is closest to ``day``."""
-    from ..calendar import day_for_solar_longitude
-    from ..weather_year import PHASE_ZERO_SOLAR_LONGITUDE_DEG
-    orbit = year.orbit
-    length = float(orbit["year_length_days"])
+    length = float(year.orbit["year_length_days"])
     best, best_gap = 0.0, float("inf")
     for step in range(360):
         phase = step / 360.0
-        longitude = (PHASE_ZERO_SOLAR_LONGITUDE_DEG + 360.0 * phase) % 360.0
-        candidate = day_for_solar_longitude(
-            longitude, length, orbit["orbital_eccentricity"], orbit["periapsis_phase_deg"])
-        gap = abs(((candidate - day) + length / 2.0) % length - length / 2.0)
+        gap = abs(((year.day_for_phase(phase) - day) + length / 2.0) % length - length / 2.0)
         if gap < best_gap:
             best, best_gap = phase, gap
     return best

@@ -34,7 +34,7 @@ import math
 import os
 import zipfile
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 from PIL import Image
@@ -173,16 +173,17 @@ class Placement:
 # The pictures
 # ---------------------------------------------------------------------------
 
-def heights(ground: Ground, placement: Placement):
+def heights(ground: Ground, placement: Placement, span=None):
     """The heights on the square, the outside at the lowest point, and the
-    16-bit levels with their scale (world/heightmap.py ``heightmap_levels``)."""
+    16-bit levels with their scale (world/heightmap.py ``heightmap_levels``,
+    whose ``span`` two faces of a disc share)."""
     from .heightmap import heightmap_levels
     elevation = np.asarray(ground.elevation, dtype=np.float32)
     finite = np.isfinite(elevation)
     low = float(elevation[finite].min()) if finite.any() else 0.0
     out = placement.bilinear(np.where(finite, elevation, low))
     out = np.where(placement.inside(), out, low).astype(np.float32)
-    levels, scale = heightmap_levels(out, 16)
+    levels, scale = heightmap_levels(out, 16, span)
     return out, levels.astype(np.uint16), scale
 
 
@@ -385,12 +386,13 @@ def tile_windows(size: int, tiles: int) -> List[tuple]:
 
 
 def build(ground: Ground, engine: Any = DEFAULT_ENGINE, size: Any = None,
-          tiles: Any = 1) -> Dict[str, Any]:
-    """The pack's files (name to bytes) and its ``terrain.json`` facts."""
+          tiles: Any = 1, *, span=None, face: str = "") -> Dict[str, Any]:
+    """The pack's files (name to bytes) and its ``terrain.json`` facts.
+    ``face``: the side of a two-sided disc it is (front or back)."""
     engine, size, tiles = choose(engine, size, tiles)
     h, w = ground.elevation.shape
     placement = Placement(w, h, size)
-    height, levels, scale = heights(ground, placement)
+    height, levels, scale = heights(ground, placement, span)
     metres_per_px = float(ground.cell_m) * placement.step
     row_lat = None
     if ground.row_lat is not None:
@@ -434,6 +436,7 @@ def build(ground: Ground, engine: Any = DEFAULT_ENGINE, size: Any = None,
         "layers": {"R": "rock", "G": "grass", "B": "sand", "A": "snow"},
         "frame": ground.frame, "rivers": len(rivers), "settlements": len(places),
         "detail": ground.detail_notes,
+        **({"face": face} if face else {}),
     }
     files["rivers.json"] = json.dumps({"pixel_space": "heightmap_16bit.png: x right from the west "
                                        "edge, y down from the north edge, a sample at each whole "
@@ -468,8 +471,11 @@ def readme(facts: Mapping[str, Any]) -> str:
     span = high - low
     scope = {"world": "the World map", "continent": "a continent map",
              "region": "a region map", "disc": "a disc world's map"}[facts["scope"]]
+    if facts.get("face"):
+        scope = f"the {facts['face']} of a two-sided disc"
     lines = [
-        f"# {facts['name'] or 'CartoVox'}: game engine terrain pack ({facts['engine_label']})",
+        f"# {facts['name'] or 'CartoVox'}" + (f", {facts['face']}" if facts.get("face") else "")
+        + f": game engine terrain pack ({facts['engine_label']})",
         "",
         f"Exported by CartoVox from {scope}. The heightmap is {size} x {size} samples,",
         f"{mpp:,.4g} m apart ({_km(facts['extent_m'])} a side). Black is {low:,.1f} m and white",
@@ -480,6 +486,8 @@ def readme(facts: Mapping[str, Any]) -> str:
         f"({facts['occupied_px']['x0']:g}, {facts['occupied_px']['y0']:g}) to "
         f"({facts['occupied_px']['x1']:g}, {facts['occupied_px']['y1']:g}); "
         "any border beyond it is the lowest ground.",
+        *(["Past the disc's rim the heightmap is at its lowest and the water mask is white."]
+          if facts["scope"] == "disc" else []),
         "",
         "## Files",
         "",
@@ -725,6 +733,395 @@ def _name_continent_rivers(rivers: List[Dict[str, Any]],
     return rivers
 
 
+def _densify_path(path: Sequence[Sequence[float]]) -> List[List[float]]:
+    """Fill a projected course so neighbouring cells of a fine frame meet."""
+    if len(path) < 2:
+        return [list(point) for point in path]
+    out = [[float(path[0][0]), float(path[0][1])]]
+    for start, end in zip(path, path[1:]):
+        steps = max(abs(float(end[0]) - float(start[0])),
+                    abs(float(end[1]) - float(start[1])), 1.0)
+        count = max(1, int(math.ceil(steps)))
+        for step in range(1, count + 1):
+            share = step / count
+            out.append([float(start[0]) + (float(end[0]) - float(start[0])) * share,
+                        float(start[1]) + (float(end[1]) - float(start[1])) * share])
+    return out
+
+
+#: Reach ends that stop a named course: the sea, a lake, dry land, the
+#: frame's edge, a closed sink (world/continent_hydrology.py ``REACH_ENDS``).
+_COURSE_ENDS = {1, 2, 3, 4, 5}
+
+
+def _feature_label(feature: Mapping[str, Any]) -> Optional[str]:
+    label = feature.get("name")
+    name = label.get("name") if isinstance(label, Mapping) else label
+    return str(name) if name else None
+
+
+def _snap_river_cell(river: Optional[np.ndarray], row: float, col: float
+                     ) -> Optional[Tuple[int, int]]:
+    """The named cell, or the nearest river cell within three steps."""
+    if river is None:
+        return int(round(float(row))), int(round(float(col)))
+    height, width = river.shape
+    start_row, start_col = int(round(float(row))), int(round(float(col)))
+    if not (0 <= start_row < height and 0 <= start_col < width):
+        return None
+    if river[start_row, start_col]:
+        return start_row, start_col
+    for radius in range(1, 4):
+        for d_row in range(-radius, radius + 1):
+            for d_col in range(-radius, radius + 1):
+                near_row, near_col = start_row + d_row, start_col + d_col
+                if (0 <= near_row < height and 0 <= near_col < width
+                        and river[near_row, near_col]):
+                    return near_row, near_col
+    return None
+
+
+def _reaches_from_file(path: Optional[str], frame) -> List[Dict[str, Any]]:
+    """The saved reach graph, with each reach's cells on ``frame``."""
+    names = ("points_km", "reach_start", "reach_count", "reach_discharge_m3s",
+             "reach_downstream", "reach_end")
+    if not path or not os.path.isfile(path):
+        return []
+    with np.load(path, allow_pickle=False) as data:
+        if not all(name in data.files for name in names):
+            return []
+        arrays = {name: np.asarray(data[name]) for name in names}
+    points = arrays["points_km"].astype(float)
+    cols = (points[:, 0] - frame.x_min_km) / frame.cell_km - 0.5
+    rows = (frame.y_max_km - points[:, 1]) / frame.cell_km - 0.5
+    downstream, ends = arrays["reach_downstream"], arrays["reach_end"]
+    reaches = []
+    for index, (start, count, flow) in enumerate(zip(
+            arrays["reach_start"].tolist(), arrays["reach_count"].tolist(),
+            arrays["reach_discharge_m3s"].tolist())):
+        span = slice(int(start), int(start) + int(count))
+        cells = [(int(round(float(row))), int(round(float(col))))
+                 for row, col in zip(rows[span].tolist(), cols[span].tolist())]
+        reaches.append({
+            "index": index,
+            "cells": cells,
+            "discharge_m3s": float(flow),
+            "downstream": int(downstream[index]),
+            "end": int(ends[index]),
+        })
+    return reaches
+
+
+def _reach_index_at(reaches: Sequence[Mapping[str, Any]], row: int, col: int
+                    ) -> Optional[int]:
+    """The reach a labelled cell lies on: the one carrying the most water
+    when several meet there."""
+    found = [reach for reach in reaches if (row, col) in set(reach["cells"])]
+    if not found:
+        best = None
+        for reach in reaches:
+            for cell_row, cell_col in reach["cells"]:
+                dist = max(abs(cell_row - row), abs(cell_col - col))
+                if dist <= 3 and (best is None or dist < best[0]
+                                  or (dist == best[0]
+                                      and reach["discharge_m3s"] > best[1]["discharge_m3s"])):
+                    best = (dist, reach)
+        return None if best is None else int(best[1]["index"])
+    return int(max(found, key=lambda reach: reach["discharge_m3s"])["index"])
+
+
+def _feeders_of(reaches: Sequence[Mapping[str, Any]]) -> Dict[int, List[int]]:
+    feeders: Dict[int, List[int]] = {int(reach["index"]): [] for reach in reaches}
+    for reach in reaches:
+        nxt = int(reach["downstream"])
+        if nxt in feeders:
+            feeders[nxt].append(int(reach["index"]))
+    return feeders
+
+
+def _main_feeder(index: int, feeders: Mapping[int, Sequence[int]],
+                 by_index: Mapping[int, Mapping[str, Any]],
+                 blocked: Optional[set] = None) -> Optional[int]:
+    """The upstream reach that carries the most water into ``index``."""
+    choices = [feeder for feeder in feeders.get(index, ())
+               if blocked is None or feeder not in blocked]
+    if not choices:
+        return None
+    return max(choices, key=lambda feeder: float(by_index[feeder]["discharge_m3s"]))
+
+
+def _course_reaches(home: int, by_index: Mapping[int, Mapping[str, Any]],
+                    feeders: Mapping[int, Sequence[int]],
+                    stop_homes: Mapping[int, str], name: str) -> List[int]:
+    """The labelled reach, downstream until another named river or the sea
+    or a lake, and upstream along the main stem only."""
+    claimed = [home]
+    seen = {home}
+    current = home
+    while True:
+        reach = by_index[current]
+        nxt = int(reach["downstream"])
+        if nxt < 0 or nxt not in by_index or nxt in seen:
+            break
+        other = stop_homes.get(nxt)
+        if other and other != name:
+            break
+        # A tributary joining a larger river ends where that river takes over.
+        main = _main_feeder(nxt, feeders, by_index)
+        if main is not None and main != current:
+            break
+        claimed.append(nxt)
+        seen.add(nxt)
+        current = nxt
+        if int(by_index[current]["end"]) in _COURSE_ENDS:
+            break
+    current = home
+    while True:
+        feeder = _main_feeder(current, feeders, by_index)
+        if feeder is None or feeder in seen:
+            break
+        other = stop_homes.get(feeder)
+        if other and other != name:
+            break
+        claimed.append(feeder)
+        seen.add(feeder)
+        current = feeder
+    return claimed
+
+
+def _earth_river_labels(record: Mapping[str, Any], frame, fields: Mapping[str, Any]
+                        ) -> List[Tuple[str, int, int]]:
+    """Earth-map river names and the heightmap cell each is lettered on."""
+    labels = []
+    source = record.get("frame") or {}
+    source_h = int(source.get("height") or frame.h)
+    source_w = int(source.get("width") or frame.w)
+    river = fields.get("is_river")
+    river_mask = None if river is None else np.asarray(river, dtype=bool)
+    for feature in record.get("earth_features") or ():
+        if feature.get("kind") != "river":
+            continue
+        name = _feature_label(feature)
+        if not name:
+            continue
+        cell = feature.get("cell")
+        if not (isinstance(cell, (list, tuple)) and len(cell) >= 2):
+            at = feature.get("at")
+            if isinstance(at, (list, tuple)) and len(at) >= 2:
+                cell = [float(at[1]) * source_h - 0.5, float(at[0]) * source_w - 0.5]
+            else:
+                continue
+        row, col = _on_heightmap(float(cell[0]), float(cell[1]), source_h, source_w, frame)
+        snapped = _snap_river_cell(river_mask, row, col)
+        if snapped is None:
+            continue
+        labels.append((name, snapped[0], snapped[1]))
+    return labels
+
+
+#: The World course is drawn on the World grid and projected onto the finer
+#: region cells, so it can sit a few cells off the region's own channel.
+_WORLD_COURSE_SNAP = 8
+
+
+def _snap_course_reach(row: float, col: float, buckets: Mapping[Tuple[int, int], Sequence[int]],
+                       by_index: Mapping[int, Mapping[str, Any]], radius: int
+                       ) -> Optional[int]:
+    """The reach nearest a projected World-course cell."""
+    found = []
+    centre_row, centre_col = int(round(float(row))), int(round(float(col)))
+    for d_row in range(-radius, radius + 1):
+        for d_col in range(-radius, radius + 1):
+            for index in buckets.get((centre_row + d_row, centre_col + d_col), ()):
+                dist = max(abs(centre_row + d_row - float(row)),
+                           abs(centre_col + d_col - float(col)))
+                found.append((dist, -float(by_index[index]["discharge_m3s"]), int(index)))
+    if not found:
+        return None
+    found.sort()
+    return found[0][2]
+
+
+def _main_stem(root: int, by_index: Mapping[int, Mapping[str, Any]],
+               feeders: Mapping[int, Sequence[int]]) -> List[int]:
+    """``root``, upstream along the reach that carries the most water, and
+    downstream to the sea or a lake."""
+    upstream = []
+    current = root
+    seen = {root}
+    while True:
+        feeder = _main_feeder(current, feeders, by_index)
+        if feeder is None or feeder in seen:
+            break
+        upstream.append(feeder)
+        seen.add(feeder)
+        current = feeder
+    chain = list(reversed(upstream)) + [root]
+    current = root
+    while True:
+        nxt = int(by_index[current]["downstream"])
+        if nxt < 0 or nxt not in by_index or nxt in seen:
+            break
+        chain.append(nxt)
+        seen.add(nxt)
+        current = nxt
+        if int(by_index[current]["end"]) in _COURSE_ENDS:
+            break
+    return chain
+
+
+def _world_course_names(reaches: Sequence[Mapping[str, Any]],
+                        features: Sequence[Mapping[str, Any]]) -> Dict[int, str]:
+    """Reaches the World map's named course covers. That course decides."""
+    by_index = {int(reach["index"]): reach for reach in reaches}
+    feeders = _feeders_of(reaches)
+    buckets: Dict[Tuple[int, int], List[int]] = {}
+    for reach in reaches:
+        for cell in reach["cells"]:
+            buckets.setdefault(cell, []).append(int(reach["index"]))
+    named: Dict[int, str] = {}
+    for feature in features:
+        name = _feature_label(feature)
+        path = feature.get("path") or []
+        if not name or len(path) < 2:
+            continue
+        votes: Dict[int, int] = {}
+        for point in path:
+            if not (isinstance(point, (list, tuple)) and len(point) >= 2):
+                continue
+            index = _snap_course_reach(float(point[0]), float(point[1]), buckets,
+                                       by_index, _WORLD_COURSE_SNAP)
+            if index is not None:
+                votes[index] = votes.get(index, 0) + 1
+        seeds = {index for index, count in votes.items() if count >= 2}
+        if not seeds:
+            continue
+        root = max(seeds, key=lambda index: float(by_index[index]["discharge_m3s"]))
+        stem = _main_stem(root, by_index, feeders)
+        on_stem = [index for index in stem if index in seeds]
+        if not on_stem:
+            continue
+        kept = stem[stem.index(on_stem[0]):stem.index(on_stem[-1]) + 1]
+        for index in kept:
+            named[index] = name
+    return named
+
+
+def _names_along_courses(reaches: Sequence[Mapping[str, Any]],
+                         labels: Sequence[Tuple[str, int, int]],
+                         world_features: Sequence[Mapping[str, Any]]
+                         ) -> Dict[int, str]:
+    """Each reach's name from the labelled courses, then the World course."""
+    by_index = {int(reach["index"]): reach for reach in reaches}
+    feeders = _feeders_of(reaches)
+    homes: Dict[int, str] = {}
+    homes_of_name: Dict[str, List[int]] = {}
+    for name, row, col in labels:
+        index = _reach_index_at(reaches, row, col)
+        if index is None:
+            continue
+        homes[index] = name
+        homes_of_name.setdefault(name, []).append(index)
+    names: Dict[int, str] = {}
+    for name, indexes in homes_of_name.items():
+        claimed = []
+        for home in indexes:
+            claimed.extend(_course_reaches(home, by_index, feeders, homes, name))
+        for index in claimed:
+            names.setdefault(index, name)
+    names.update(_world_course_names(reaches, world_features))
+    return names
+
+
+def _name_region_rivers(rivers: List[Dict[str, Any]], world_dir: str,
+                        record: Mapping[str, Any], frame, fields: Mapping[str, Any],
+                        reaches_file: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Name each region reach along its own course, as the map letters it."""
+    reaches = _reaches_from_file(reaches_file, frame)
+    if not reaches:
+        return rivers
+    labels = _earth_river_labels(record, frame, fields)
+    world_features: List[Dict[str, Any]] = []
+    try:
+        world_features = _world_rivers_on_region(world_dir, frame)
+    except (LookupError, ValueError, OSError, KeyError):
+        world_features = []
+    names = _names_along_courses(reaches, labels, world_features)
+    for river in rivers:
+        # The pack's rows are the same file's reaches, by the same number.
+        name = names.get(int(str(river["id"]).removeprefix("reach-")))
+        if name:
+            river["name"] = name
+    return rivers
+
+
+def _on_heightmap(row: float, col: float, source_h: int, source_w: int, frame
+                  ) -> Tuple[float, float]:
+    """A cell of another frame of the same map, on the heightmap's cells."""
+    fraction_y = (float(row) + 0.5) / max(int(source_h), 1)
+    fraction_x = (float(col) + 0.5) / max(int(source_w), 1)
+    return fraction_y * frame.h - 0.5, fraction_x * frame.w - 0.5
+
+
+def _world_rivers_on_region(world_dir: str, frame) -> List[Dict[str, Any]]:
+    """Named World-map rivers whose courses cross this region, on its cells."""
+    from .hydrology_export import saved_named_rivers
+    from .manifest import read_json
+    from .river_courses import course_stretches, numbered_courses
+    from .world_labels import current_names
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        return []
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    names = current_names(world_dir, summary)
+    river_names = names.get("rivers") or {}
+    if not river_names:
+        return []
+    with np.load(data_path, allow_pickle=False) as data:
+        height, width = data["elevation"].shape
+        land = np.asarray(data["land"], dtype=bool) if "land" in data.files else None
+    hydro = saved_named_rivers(world_dir, land)
+    if hydro is None:
+        return []
+    order = (names.get("feature_order") or {}).get("rivers")
+    features = []
+    for number, course in numbered_courses(hydro, order):
+        name = river_names.get(f"R{number}")
+        if not name:
+            continue
+        for stretch in course_stretches(hydro, course):
+            cells = np.asarray(stretch, dtype=np.int64).reshape(-1)
+            cells = cells[(cells >= 0) & (cells < height * width)]
+            if cells.size < 2:
+                continue
+            rows, cols = np.divmod(cells, width)
+            lat = 90.0 - (rows.astype(float) + 0.5) * 180.0 / height
+            lon = -180.0 + (cols.astype(float) + 0.5) * 360.0 / width
+            xs, ys = frame.forward_km(lat, lon)
+            path = []
+            run = []
+            for x, y in zip(np.asarray(xs, dtype=float).tolist(),
+                            np.asarray(ys, dtype=float).tolist()):
+                if not (math.isfinite(x) and math.isfinite(y)):
+                    if len(run) >= 2:
+                        path.extend(_densify_path(run))
+                    run = []
+                    continue
+                col = (x - frame.x_min_km) / frame.cell_km - 0.5
+                row = (frame.y_max_km - y) / frame.cell_km - 0.5
+                if -1.0 <= row <= frame.h and -1.0 <= col <= frame.w:
+                    run.append([row, col])
+                else:
+                    if len(run) >= 2:
+                        path.extend(_densify_path(run))
+                    run = []
+            if len(run) >= 2:
+                path.extend(_densify_path(run))
+            if len(path) >= 2:
+                features.append({"kind": "river", "name": str(name), "path": path})
+    return features
+
+
 def _frame_facts(frame) -> Dict[str, Any]:
     from .flat_closer import sheet_facts
     flat = sheet_facts(frame)
@@ -819,17 +1216,22 @@ def region_ground(world_dir: str, rid: str, level: str) -> Ground:
     frame = sf.frame
     fields = level_fields(world_dir, rid, level, SURFACE_NAMES, step=sf.step, plan=plan)
     rivers = []
+    reach_file = None
     for step in range(len(steps) - 1, -1, -1):
         path = reaches_path(world_dir, rid, level, step)
         if os.path.isfile(path):
+            reach_file = path
             rivers = _reach_rivers(path, frame)
             break
     places = []
+    record: Dict[str, Any] = {}
     try:
         from .region_peoples import read as read_peoples
-        rows = read_peoples(world_dir, rid, level).get("places") or []
+        record = dict(read_peoples(world_dir, rid, level) or {})
+        rows = record.get("places") or []
     except (LookupError, ValueError, OSError):
         rows = []
+    rivers = _name_region_rivers(rivers, world_dir, record, frame, fields, reach_file)
     for place in rows:
         x, y = frame.forward_km(np.array([place["lat"]]), np.array([place["lon"]]))
         places.append({"id": place["id"], "name": place["name"], "class": place["class"],
@@ -856,8 +1258,7 @@ def region_ground(world_dir: str, rid: str, level: str) -> Ground:
         rivers = _rivers_inside(rivers, ~past)
         places = [place for place in places if _held(~past, place["row"], place["col"])]
         notes.append(f"The disc is {float(disc['diameter_km']):,.6g} km across, its hub in the "
-                     "middle of the map. Past the rim there is no ground: the heightmap is at its "
-                     "lowest there and the water mask is white.")
+                     "middle of the map. Past the rim there is no ground.")
     if simulated_m is not None and cell_m < simulated_m * 0.999:
         notes.append(
             f"{'Disc' if disc else 'Region'} detail finer than the simulated step is drawn, "
@@ -886,6 +1287,83 @@ def file_stem(name: str, fallback: str) -> str:
     import unicodedata
     plain = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-") or fallback
+
+
+#: A disc's sides, in the order a pack holds them.
+FACES = ("front", "back")
+
+
+def disc_grounds(world_dir: str, rid: Optional[str] = None, level: Optional[str] = None
+                 ) -> Optional[Dict[str, Ground]]:
+    """Both sides of a two-sided disc, ``{"front": ..., "back": ...}``, for
+    the World map or for the disc's own map ``rid`` of either side; None for
+    any other map. A side not built yet is left out."""
+    from .disc_worlds import disc_for_region, disc_of, face_region, saved_level, two_sided
+    disc = disc_of(world_dir)
+    if not two_sided(disc) or (rid is not None and disc_for_region(world_dir, rid) is None):
+        return None
+    saved = saved_level(world_dir)
+    out: Dict[str, Ground] = {}
+    for face in FACES:
+        region = face_region(disc, face)
+        for detail in dict.fromkeys((level or saved, saved)):
+            try:
+                if region:
+                    out[face] = region_ground(world_dir, str(region), detail)
+                    break
+            except (LookupError, OSError, ValueError):
+                continue
+    return out or None
+
+
+def sides_readme(name: str, held: Sequence[str]) -> str:
+    """The README over a two-sided disc's folders."""
+    lines = [f"# {name or 'CartoVox'}: both sides of a disc", ""]
+    if len(held) > 1:
+        lines += [
+            "- `front/`: the front of the disc, a whole terrain pack of its own.",
+            "- `back/`: the back of the disc, another.",
+            "",
+            "Each has its own heightmap, splatmap, water, trees, rivers, settlements and",
+            "README with its import steps. Both heightmaps share one height scale, so the",
+            "same grey is the same height on either side.",
+            "",
+            "The back is laid as you see it standing on it: the front's right-hand rim is",
+            "the back's left-hand rim, like a coin turned over sideways.",
+        ]
+    else:
+        other = next(face for face in FACES if face not in held)
+        lines += [f"- `{held[0]}/`: the {held[0]} of the disc, a whole terrain pack.", "",
+                  f"The {other} is not built yet: open its map in CartoVox once, then export again."]
+    return "\n".join([*lines, ""])
+
+
+def write_sides(grounds: Mapping[str, Ground], directory: str, engine: Any = DEFAULT_ENGINE,
+                size: Any = None, tiles: Any = 1) -> Dict[str, Any]:
+    """A two-sided disc's pack: a folder for each side, on one height scale."""
+    import tempfile
+    engine, size, tiles = choose(engine, size, tiles)
+    lows, highs = zip(*((float(np.nanmin(ground.elevation)), float(np.nanmax(ground.elevation)))
+                        for ground in grounds.values()))
+    span = (min(lows), max(highs))
+    os.makedirs(directory, exist_ok=True)
+    handle, path = tempfile.mkstemp(prefix=".engine-pack-", suffix=".zip", dir=directory)
+    facts: Dict[str, Any] = {}
+    name = next(iter(grounds.values())).name
+    try:
+        with os.fdopen(handle, "wb") as stream, zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("README.md", sides_readme(name, list(grounds)))
+            for face, ground in grounds.items():
+                # One side in memory at a time.
+                pack = build(ground, engine, size, tiles, span=span, face=face)
+                facts[face] = pack["facts"]
+                for file, body in pack["files"].items():
+                    archive.writestr(f"{face}/{file}", body)
+    except BaseException:
+        os.unlink(path)
+        raise
+    return {"path": path, "facts": facts,
+            "download_name": f"{file_stem(name, 'disc')}_{engine}_terrain_{size}.zip"}
 
 
 def write_pack(ground: Ground, directory: str, engine: Any = DEFAULT_ENGINE,

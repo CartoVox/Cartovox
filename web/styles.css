@@ -12268,11 +12268,12 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .dynasty-node-badge { fill: var(--accent); font-size: var(--text-2xs); font-weight: 700; text-transform: uppercase; }
 .dynasty-inspector { display: grid; gap: var(--space-2); align-content: start; max-height: 70vh; overflow: auto; }
 .dynasty-fieldset {
-  display: grid; gap: var(--space-2); margin: 0; padding: var(--space-2);
+  display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: var(--space-2);
   border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-raised);
 }
 .dynasty-fieldset legend { font-size: var(--text-xs); color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
 .dynasty-fieldset label { display: grid; gap: 2px; font-size: var(--text-xs); color: var(--ink-2); min-width: 0; }
+.dynasty-fieldset .btn-row { flex-wrap: wrap; }
 .dynasty-custom { display: grid; gap: var(--space-2); min-width: 0; }
 .dynasty-fieldset select { font-size: var(--text-xs); }
 /* Fields fill their cell: a text box's own width ran Born, Died and the reign
@@ -13156,6 +13157,7 @@ body.has-beside-build #map-build-preview { display: none; }
 :is(#lore-map-overlay, #deposit-map-overlay, #map-point-overlay)[data-layout-scale] * {
   vector-effect: none;
 }
+.deposits-panel.is-unavailable .deposits-body > :not(#deposits-summary) { display: none; }
 .deposits-panel .deposits-body {
   padding: 10px var(--space-3) var(--space-3);
   display: grid;

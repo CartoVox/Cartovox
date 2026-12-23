@@ -280,15 +280,20 @@ def _river_name(summary, features, lat, lon, reach_km, start=None):
 
 
 def _lake_name(summary, features, lake_id):
-    """The world's name for the lake with this id: the lake node's area matched to a named lake."""
+    """The world's name for the lake with this id: the one that says it is it, or, in a
+    save whose named lakes do not say, the one as large as the lake's node."""
     if lake_id is None or lake_id < 0:
         return None
+    sites = (summary.get('names') or {}).get('lake_sites') or []
+    if any(site.get('lake_id') is not None for site in sites):
+        # Each named lake says which it is; another as large is another lake.
+        return next((str(site['name']) for site in sites
+                     if site.get('lake_id') == int(lake_id) and site.get('name')), None)
     node = next((f.get('properties') or {} for f in features
                  if (f.get('properties') or {}).get('id') == f'lake_{int(lake_id)}'), None)
     area = _number((node or {}).get('area_km2'))
     if not area:
         return None
-    sites = (summary.get('names') or {}).get('lake_sites') or []
     best = min(sites, key=lambda s: abs((_number(s.get('area_km2')) or 0) - area), default=None)
     if best and abs((_number(best.get('area_km2')) or 0) - area) <= area * .05 and best.get('name'):
         return str(best['name'])

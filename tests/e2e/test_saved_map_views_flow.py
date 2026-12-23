@@ -171,6 +171,41 @@ def test_timeline_does_not_reappear_over_reopened_main_map(atlas_page):
     expect(page.locator('.map-timeline-overlay')).not_to_be_visible()
 
 
+def test_time_strip_writes_whole_names_apart_and_reads_the_history_again(atlas_page):
+    """Four hundred-year eras ran into each other under the rail, cut short,
+    and an era written since the strip was first opened never reached it."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    point = {'type': 'point', 'coordinates': [20, 10]}
+    eras = [{'id': f'e{n}', 'title': f'Years {n}00–{n}99: the rise of Confederacy of Pomana',
+             'year_label': f'{n}00–{n}99',
+             'events': [{'id': f'v{n}', 'type': 'war', 'title': 'War', 'geometry': point}]} for n in range(1, 5)]
+    page.route('**/api/worlds/*/historical-map', lambda route: route.fulfill(json={'eras': eras}))
+
+    def open_strip():
+        show_tasks(page)
+        page.locator('#map-view-menu > summary').click()
+        page.locator('#btn-map-timeline').click()
+        page.locator('#map-view-menu > summary').click()
+        expect(page.locator('.map-timeline')).to_be_visible()
+
+    open_strip()
+    expect(page.locator('.map-timeline-title')).to_have_text(eras[0]['title'])
+    names = page.locator('.map-timeline-tick span')
+    expect(names).to_have_text(['100–199', '200–299', '300–399', '400–499'])
+    boxes = names.evaluate_all("""nodes => nodes.filter(node => getComputedStyle(node).visibility === 'visible')
+      .map(node => { const box = node.getBoundingClientRect(); return [box.left, box.right]; })""")
+    assert len(boxes) >= 3 and all(left[1] < right[0] for left, right in zip(boxes, boxes[1:]))
+    ring = page.locator('.map-timeline-point').first.bounding_box()
+    assert abs(ring['width'] - ring['height']) < 2
+
+    eras.append({'id': 'mine', 'title': 'The Long Winter', 'year_label': '500', 'events': []})
+    page.locator('.map-timeline-close').click()
+    open_strip()
+    expect(names).to_have_count(5)
+    expect(names.last).to_have_text('The Long Winter')
+
+
 def _sheet_and_continent(page, server, kind):
     from test_ring_system_view_flow import _build_fast_world
     from world import continents, continent_generation

@@ -37,6 +37,7 @@ from .geologic_history import (
     CONTINENTAL, EVENT_ARC, EVENT_COLLISION, EVENT_RIFTING, EVENT_SPREADING,
     EVENT_STABLE, EVENT_SUBDUCTION, OCEANIC, CycleConfig, GeologicCycle,
     GeologicState, with_tectonic_tempo)
+from .disc_worlds import disc_of
 from .manifest import read_json
 from .ui_text import Text
 
@@ -99,9 +100,11 @@ def world_source(world_dir: str, world_id: str) -> Dict[str, Any]:
     manifest = read_json(os.path.join(world_dir, "world.json"), {}) or {}
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     shape = str(config.get("world_shape") or "globe")
+    if shape == "globe" and disc_of(world_dir) is not None:
+        shape = "disc"      # a disc is saved as a region world, not named as one
     row = {"id": world_id, "name": str(manifest.get("name") or world_id),
            "shape": shape, "supported": False, "reason": ""}
-    if manifest.get("region_world"):
+    if manifest.get("region_world") and shape != "disc":
         row["shape"] = "region"
         row["reason"] = Text("Region worlds can't be aged in Deep Time yet; only whole globes can.")
     elif shape != "globe":

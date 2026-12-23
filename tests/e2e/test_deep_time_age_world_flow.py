@@ -77,6 +77,9 @@ def test_age_my_world_keeps_an_era_builds_a_new_world_and_leaves_the_source(atla
                            timeout=180_000)
     expect(page.locator('#history-run-status')).to_contain_text('Recorded', timeout=60_000)
     expect(page.locator('#history-run-status')).to_contain_text('as built')
+    # The panel is ready to age it again, and no longer says it is running.
+    expect(page.locator('#history-age-world-note')).to_contain_text('as built is the first era')
+    expect(page.locator('#btn-age-world')).to_be_enabled()
     history = page.evaluate('state.activeGeologicHistory')
     assert [row['age_myr'] for row in history['snapshots']] == [float(age) for age in range(0, 101, 10)]
     assert history['aged_from']['world_id'] == world_id

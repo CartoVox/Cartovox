@@ -36,6 +36,9 @@ NEAR_KM = 15.0
 #: Words in a settlement event's title that say the place began then.
 _FOUNDING = re.compile(r"\b(found|founded|founding|settled|settlement of|built|raised|established)\b", re.IGNORECASE)
 
+#: Entries of a run's town that the run also files in the Chronicle as a settlement event.
+_FILED = frozenset({"founded", "grown", "livelihood"})
+
 
 def _year(value: Any) -> Optional[int]:
     if isinstance(value, bool) or value is None:
@@ -60,7 +63,7 @@ def _names(text: str, name: str) -> bool:
     return bool(name) and re.search(r"(?<![\w])" + re.escape(name) + r"(?![\w])", text or "", re.IGNORECASE) is not None
 
 
-def _chronicle_events(world_dir: str, place_id: str, name: str, at, radius_km: float):
+def _chronicle_events(world_dir: str, place_id: str, names, at, radius_km: float):
     """The canon line's dated events at the place, and the latest year it reaches."""
     from .historical_maps import HISTORY_FILE, _lines
     raw = read_json(os.path.join(world_dir, HISTORY_FILE), {}) or {}
@@ -79,8 +82,8 @@ def _chronicle_events(world_dir: str, place_id: str, name: str, at, radius_km: f
             if year is None:
                 continue
             latest = year if latest is None else max(latest, year)
-            here = (any(str(p).casefold() == name.casefold() for p in event.get("participants") or [])
-                    or _names(event.get("title") or "", name) or _names(event.get("description") or "", name)
+            here = (any(str(p).casefold() == name.casefold() for p in event.get("participants") or [] for name in names)
+                    or any(_names(event.get(key) or "", name) for key in ("title", "description") for name in names)
                     or any(str(change.get("target_id") or "") == place_id for change in event.get("state_changes") or []
                            if isinstance(change, Mapping)))
             geometry = event.get("geometry") or {}
@@ -127,8 +130,15 @@ def place_chronicle(world_dir: str, place_id: str, name: str, lonlat=None,
     standing_by, events}``. ``founded`` and ``present`` are years or None;
     ``basis`` says where the founding year came from; ``standing_by`` is the
     first year of a Living History run that found the place already standing."""
-    chronicle, latest = _chronicle_events(world_dir, place_id, str(name or ""), lonlat, radius_km)
+    from .naming import load_name_choices
+    # An event written before the place was renamed still names it as it was.
+    before = (load_name_choices(world_dir)["entities"].get(f"cities:{place_id}") or {}).get("replaced")
+    names = [str(row) for row in (name, before) if row]
+    chronicle, latest = _chronicle_events(world_dir, place_id, names, lonlat, radius_km)
     founded, start, end, living = _living_events(world_dir, place_id)
+    # The run files its foundings and growth in the Chronicle too: told once.
+    told = {row["year"] for row in chronicle if row["kind"] == "settlement"}
+    living = [row for row in living if row["kind"] not in _FILED or row["year"] not in told]
     events = sorted(chronicle + living, key=lambda row: (row["year"], row["source"], row["title"]))
     basis = None
     if founded is not None:

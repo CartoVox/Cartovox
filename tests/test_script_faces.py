@@ -169,12 +169,13 @@ def test_a_missing_cjk_font_is_named_before_an_export(monkeypatch, tmp_path):
     the export check says that installing a font helps."""
     monkeypatch.setattr(glyph_fallback, "host_script_faces", lambda: ())
     assert glyph_fallback.undrawable_scripts(["Ash", "Москва", "กรุงเทพ"]) == ()
-    assert glyph_fallback.undrawable_scripts(["北京"]) == ("Chinese",)
+    assert glyph_fallback.undrawable_scripts(["北京"]) == ("Chinese or Japanese characters",)
     assert glyph_fallback.undrawable_scripts(["とうきょう"]) == ("Japanese",)
-    assert glyph_fallback.undrawable_scripts(["東京"]) == ("Chinese",)
+    assert glyph_fallback.undrawable_scripts(["東京"]) == ("Chinese or Japanese characters",)
     assert glyph_fallback.undrawable_scripts(["서울"]) == ("Korean",)
     warning = glyph_fallback.script_font_warning(["北京", "서울"])
-    assert warning and "Chinese, Korean" in warning
+    assert warning and "Chinese or Japanese characters, Korean" in warning
+    assert "Chinese cannot" not in warning
     assert "Installing a font for them helps." in warning
     world = tmp_path / "named"
     world.mkdir()

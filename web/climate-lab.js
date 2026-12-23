@@ -181,8 +181,9 @@
             return;
           }
           if (slider) {
-            slider.disabled = false;
             slider.max = String(Math.max(0, (data.frames || []).length - 1));
+            if (data.seasonless) slider.value = '0';
+            slider.disabled = Boolean(data.seasonless);
           }
           renderSeason();
         } catch (error) {
@@ -225,7 +226,8 @@
           else {
             const nativeH = Array.isArray(native) ? Number(native[0]) : 0;
             const nativeW = Array.isArray(native) ? Number(native[1]) : 0;
-            const key = data.disc ? 'Four seasons across the disc.'
+            const key = data.seasonless ? 'The sun keeps the same path all year, so there are no seasons.'
+              : data.disc ? 'Four seasons across the disc.'
               : nativeW === width * 2 && nativeH === height * 2
                 ? 'Four seasons at half the map’s detail ({width} × {height} cells).'
                 : nativeW === width && nativeH === height
@@ -245,12 +247,12 @@
         const frame = (data.frames || [])[Number(slider?.value || 0)];
         if (!frame) return;
         // A season's name leads its line, so it starts with a capital.
-        const season = t(String(frame.season || ''));
+        const season = data.seasonless ? t('All year') : t(String(frame.season || ''));
         readout.innerHTML = `<strong>${escapeHtml(season.charAt(0).toUpperCase() + season.slice(1))}</strong> — `
           + escapeHtml(t('{low} to {high}, {where} {mean}.', {
             low: displayMetricUnit(frame.min, data.unit, 1),
             high: displayMetricUnit(frame.max, data.unit, 1),
-            where: data.disc ? t('mean over the disc') : t('global mean'),
+            where: data.disc ? t('mean over the disc') : data.flat ? t('mean over this world') : t('global mean'),
             mean: displayMetricUnit(frame.mean, data.unit, 1) }));
         renderResolution(data);
       }
