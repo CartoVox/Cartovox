@@ -26392,6 +26392,7 @@
     "Scale true at {latitude}": "Escala exata: {latitude}",
     "Scale varies less than on Cahill's octahedron; cuts fall mostly at sea.": "A escala varia menos do que no octaedro de Cahill; os cortes caem sobretudo no mar.",
     "Scale varies little across each face; the world is cut along the fold lines between the lobes.": "A escala varia pouco em cada face; o mundo é cortado ao longo das linhas de dobra entre os lóbulos.",
+    "Scale: the bar is {distance} on the ground": "Escala: a barra corresponde a {distance} no terreno",
     "Scale: the bar is {distance} on the ground, measured along the parallel {parallel}": "Escala: a barra corresponde a {distance} no terreno, medida ao longo do paralelo {parallel}",
     "Scales": "Balança",
     "Scales every deposit family.": "Escala cada família de jazidas.",

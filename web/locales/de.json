@@ -26392,6 +26392,7 @@
     "Scale true at {latitude}": "Maßstab gilt für {latitude}",
     "Scale varies less than on Cahill's octahedron; cuts fall mostly at sea.": "Der Maßstab schwankt weniger als auf Cahills Oktaeder; die Schnitte liegen meist auf See.",
     "Scale varies little across each face; the world is cut along the fold lines between the lobes.": "Der Maßstab schwankt auf jeder Fläche wenig; die Welt ist entlang der Faltlinien zwischen den Lappen geschnitten.",
+    "Scale: the bar is {distance} on the ground": "Maßstab: Der Balken entspricht {distance} im Gelände",
     "Scale: the bar is {distance} on the ground, measured along the parallel {parallel}": "Maßstab: Der Balken entspricht {distance} im Gelände, gemessen entlang des Breitenkreises {parallel}",
     "Scales": "Waage",
     "Scales every deposit family.": "Skaliert jede Lagerstättenfamilie.",

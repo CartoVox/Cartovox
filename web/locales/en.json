@@ -26392,6 +26392,7 @@
     "Scale true at {latitude}": "Scale true at {latitude}",
     "Scale varies less than on Cahill's octahedron; cuts fall mostly at sea.": "Scale varies less than on Cahill's octahedron; cuts fall mostly at sea.",
     "Scale varies little across each face; the world is cut along the fold lines between the lobes.": "Scale varies little across each face; the world is cut along the fold lines between the lobes.",
+    "Scale: the bar is {distance} on the ground": "Scale: the bar is {distance} on the ground",
     "Scale: the bar is {distance} on the ground, measured along the parallel {parallel}": "Scale: the bar is {distance} on the ground, measured along the parallel {parallel}",
     "Scales": "Scales",
     "Scales every deposit family.": "Scales every deposit family.",
