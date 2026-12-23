@@ -50,6 +50,10 @@ SEASON_MARKS = {"spring": "spring_equinox", "summer": "summer_solstice",
                 "autumn": "autumn_equinox", "winter": "winter_solstice"}
 MAX_HOOKS = 3
 MAX_SECRETS = 4
+#: The share of a region's sides, along its edges, no party starts in.
+REGION_EDGE = 0.1
+#: How many other towns lie within reach (km) of a region's frontier town.
+NEAR_TOWNS, NEAR_KM = 3, 60.0
 TIER_ORDER = {"Capital": 0, "Regional centre": 1, "Town": 2}
 
 
@@ -153,16 +157,33 @@ class _World:
     def frontier(self) -> Optional[Mapping[str, Any]]:
         """A town on the edge of its realm: where a war is fought, or else the
         town of the first capital's realm nearest another realm's towns."""
+        # A region's edge is where its map stops, not a frontier: the party
+        # there had half its first circle off the sheet. Nor is a skerry with
+        # no other town in reach.
+        inside = None
+        if self.facts.region:
+            from .region_worlds import window_test
+            inside = window_test(self.dir, margin=REGION_EDGE)
+
+        def off_the_edge(rows):
+            if inside is None:
+                return rows
+            held = [row for row in rows if inside(row["lat"], row["lon"])]
+            return ([row for row in held if sum(self.km(row, other) <= NEAR_KM for other in self.places) > NEAR_TOWNS]
+                    or held or rows)
+
         for pair in self.facts.wars:
-            for place_id in self.facts.frontiers.get(pair) or []:
-                if place_id in self.facts.by_id:
-                    return self.facts.by_id[place_id]
+            towns = [self.facts.by_id[pid] for pid in self.facts.frontiers.get(pair) or []
+                     if pid in self.facts.by_id]
+            if towns:
+                return off_the_edge(towns)[0]
         capital = self.capital()
         if capital is None:
             return None
         ours = self.facts.realm_of.get(capital["id"])
         mine = [self.facts.by_id[pid] for pid in self.facts.realm_towns.get(ours) or [] if pid != capital["id"]]
         others = [row for row in self.places if self.facts.realm_of.get(row["id"]) not in (None, ours)]
+        mine = off_the_edge(mine)
         if mine and others:
             return min(mine, key=lambda row: min(self.km(row, other) for other in others))
         if mine:

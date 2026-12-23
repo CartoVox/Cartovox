@@ -1784,9 +1784,10 @@ def present_host_realms(world_dir: str) -> Optional[set]:
     return {f"C{rid.split('_', 1)[1]}" for rid in map(_host_realm_id, refs) if rid}
 
 
-def window_test(world_dir: str):
+def window_test(world_dir: str, margin: float = 0.0):
     """A built region world's test of whether a point lies in its region's
-    window (``inside(lat, lon) -> bool``), or None for any other world."""
+    window (``inside(lat, lon) -> bool``), or None for any other world.
+    ``margin`` is the share of each side left out along its edges."""
     found = _home_peoples(world_dir)
     if found is None:
         return None
@@ -1795,7 +1796,7 @@ def window_test(world_dir: str):
     if len(centre) != 2 or not size.get("width_km") or not size.get("height_km"):
         return None
     lat0, lon0 = float(centre[0]), float(centre[1])
-    half_w, half_h = float(size["width_km"]) / 2.0, float(size["height_km"]) / 2.0
+    half_w, half_h = (float(size[side]) * (0.5 - margin) for side in ("width_km", "height_km"))
 
     def inside(lat: Any, lon: Any) -> bool:
         try:

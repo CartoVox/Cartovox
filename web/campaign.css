@@ -78,7 +78,8 @@ body.campaign-player-presenting #app .campaign-head { padding-top: var(--space-4
 .campaign-export-options .campaign-token-option { white-space: normal; }
 .campaign-invite-options { width: min(360px, 80vw); --campaign-qr-ink: #000; --campaign-qr-paper: #fff; }
 .campaign-invite-options p { margin: 0; }
-.campaign-invite-options input { min-width: 0; width: 100%; }
+.campaign-invite-options > label { display: flex; align-items: center; gap: var(--space-2); }
+.campaign-invite-options input:not([type="checkbox"]) { min-width: 0; width: 100%; }
 .campaign-invite-options > div:not([hidden]) { display: grid; gap: var(--space-2); }
 .campaign-invite-link { display: flex; gap: var(--space-2); align-items: stretch; }
 .campaign-invite-options .campaign-invite-link input { flex: 1 1 auto; width: auto; font-family: var(--mono); font-size: var(--text-sm); }
@@ -570,6 +571,8 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 #app #campaign-player-controls [role="tabpanel"] { order: 1; flex: 1 0 100%; min-width: 0; }
 #app #campaign-player-controls [role="tabpanel"] .side-note { margin: 0; flex: 1 1 16rem; }
 #app #campaign-player-controls .btn { padding: var(--space-1) var(--space-2); min-height: var(--control-h-sm); font-size: var(--text-sm); height: auto; white-space: normal; }
+/* The menus' chevron stands before their name, not over it. */
+#app #campaign-player-controls details > summary.btn { padding-left: var(--space-5); }
 #app #campaign-player-controls [hidden],
 body.campaign-player-presenting #app :is([data-campaign-jump], #campaign-scenes, #campaign-play-tabletop) { display: none; }
 .campaign-audience-detail { min-width: 0; font-size: var(--text-sm); }

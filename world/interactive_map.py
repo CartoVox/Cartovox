@@ -331,6 +331,19 @@ def _groups(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
              "open": key in OPEN_GROUPS} for key in order if counts.get(key)]
 
 
+#: The script's last lines, and what a page that opens on part of its sheet
+#: (``data["start"]``, pixels: left, top, right, bottom) says instead.
+_OPEN_JS = "  filter(); fit();\n}());"
+_START_JS = """  function start() {
+    var b = data.start, k = Math.min(stage.clientWidth / (b[2] - b[0]), stage.clientHeight / (b[3] - b[1]), 2);
+    view = { k: k, x: (stage.clientWidth - (b[0] + b[2]) * k) / 2, y: (stage.clientHeight - (b[1] + b[3]) * k) / 2 };
+    apply();
+  }
+  window.removeEventListener('resize', fit); window.addEventListener('resize', start);
+  filter(); start();
+}());"""
+
+
 def render_page(title: str, sheet: Image.Image, data: Dict[str, Any], overlay: str = "") -> str:
     """The page for a sheet and its places; ``overlay`` is SVG drawn over the sheet."""
     stream = io.BytesIO()
@@ -339,7 +352,8 @@ def render_page(title: str, sheet: Image.Image, data: Dict[str, Any], overlay: s
     # JSON inside a <script> element ends at the first "</"; escape it so a
     # place called "</script>" stays a name.
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    return (TEMPLATE.replace("{{TITLE}}", html.escape(title))
+    template = TEMPLATE.replace(_OPEN_JS, _START_JS) if data.get("start") else TEMPLATE
+    return (template.replace("{{TITLE}}", html.escape(title))
             .replace("{{FRAME_JS}}", FRAME_JS)
             .replace("{{IMAGE}}", image).replace("{{OVERLAY}}", overlay)
             .replace("{{DATA}}", payload))

@@ -19,6 +19,9 @@ from typing import Any, Dict, Iterator, List, Mapping, Optional, Tuple
 
 import numpy as np
 
+#: The colour that stands where the party has not been.
+COVERED = (11, 12, 15)
+
 #: The page scripts' place on the sheet, as fractions of it, with ``data`` the
 #: page's own record: the region's plane when ``data.frame`` is given, the
 #: whole world's longitude and latitude otherwise; and the way back.
@@ -165,8 +168,23 @@ class HomeMap:
         lon, lat = self.ground((np.arange(width) + 0.5) / width, (np.arange(height) + 0.5) / height)
         seen = campaign_fog.raster_visibility(fog, width, height, radius_km, longitudes=lon, latitudes=lat)
         pixels = np.asarray(image.convert("RGB")).copy()
-        pixels[~seen] = (11, 12, 15)
+        pixels[~seen] = COVERED
         return Image.fromarray(pixels)
+
+    @staticmethod
+    def seen_box(image) -> Optional[List[int]]:
+        """The part of a :meth:`concealed` picture the party has seen, with
+        some room round it, in pixels (left, top, right, bottom): where the
+        players' page opens. None where nothing or nearly all of it shows."""
+        seen = (np.asarray(image) != COVERED).any(axis=2)
+        rows, cols = np.flatnonzero(seen.any(axis=1)), np.flatnonzero(seen.any(axis=0))
+        if not rows.size:
+            return None
+        width, height = image.size
+        room = 0.15 * max(rows[-1] - rows[0] + 1, cols[-1] - cols[0] + 1)
+        box = [int(max(cols[0] - room, 0)), int(max(rows[0] - room, 0)),
+               int(min(cols[-1] + 1 + room, width)), int(min(rows[-1] + 1 + room, height))]
+        return None if box[2] - box[0] > 0.8 * width or box[3] - box[1] > 0.8 * height else box
 
 
 def home_map(world_dir: str) -> Optional[HomeMap]:
