@@ -34,7 +34,7 @@ import math
 import os
 import zipfile
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 from PIL import Image
@@ -720,6 +720,169 @@ def _name_continent_rivers(rivers: List[Dict[str, Any]],
     return rivers
 
 
+def _densify_path(path: Sequence[Sequence[float]]) -> List[List[float]]:
+    """Fill a projected course so neighbouring cells of a fine frame meet."""
+    if len(path) < 2:
+        return [list(point) for point in path]
+    out = [[float(path[0][0]), float(path[0][1])]]
+    for start, end in zip(path, path[1:]):
+        steps = max(abs(float(end[0]) - float(start[0])),
+                    abs(float(end[1]) - float(start[1])), 1.0)
+        count = max(1, int(math.ceil(steps)))
+        for step in range(1, count + 1):
+            share = step / count
+            out.append([float(start[0]) + (float(end[0]) - float(start[0])) * share,
+                        float(start[1]) + (float(end[1]) - float(start[1])) * share])
+    return out
+
+
+def _river_cells_from(river: Optional[np.ndarray], row: float, col: float
+                      ) -> List[List[float]]:
+    """The river cells joined to a named cell, as a path the namer can match."""
+    if river is None:
+        return [[float(row), float(col)], [float(row), float(col)]]
+    height, width = river.shape
+    start_row, start_col = int(round(float(row))), int(round(float(col)))
+    if not (0 <= start_row < height and 0 <= start_col < width):
+        return []
+    if not river[start_row, start_col]:
+        found = None
+        for radius in range(1, 4):
+            for d_row in range(-radius, radius + 1):
+                for d_col in range(-radius, radius + 1):
+                    near_row, near_col = start_row + d_row, start_col + d_col
+                    if (0 <= near_row < height and 0 <= near_col < width
+                            and river[near_row, near_col]):
+                        found = (near_row, near_col)
+                        break
+                if found:
+                    break
+            if found:
+                break
+        if found is None:
+            return [[float(start_row), float(start_col)],
+                    [float(start_row), float(start_col)]]
+        start_row, start_col = found
+    seen = {(start_row, start_col)}
+    stack = [(start_row, start_col)]
+    while stack:
+        at_row, at_col = stack.pop()
+        for d_row in (-1, 0, 1):
+            for d_col in (-1, 0, 1):
+                if d_row == 0 and d_col == 0:
+                    continue
+                next_row, next_col = at_row + d_row, at_col + d_col
+                if (0 <= next_row < height and 0 <= next_col < width
+                        and river[next_row, next_col]
+                        and (next_row, next_col) not in seen):
+                    seen.add((next_row, next_col))
+                    stack.append((next_row, next_col))
+    path = [[float(cell_row), float(cell_col)] for cell_row, cell_col in seen]
+    return path if len(path) >= 2 else path + path
+
+
+def _on_heightmap(row: float, col: float, source_h: int, source_w: int, frame
+                  ) -> Tuple[float, float]:
+    """A cell of another frame of the same map, on the heightmap's cells."""
+    fraction_y = (float(row) + 0.5) / max(int(source_h), 1)
+    fraction_x = (float(col) + 0.5) / max(int(source_w), 1)
+    return fraction_y * frame.h - 0.5, fraction_x * frame.w - 0.5
+
+
+def _world_rivers_on_region(world_dir: str, frame) -> List[Dict[str, Any]]:
+    """Named World-map rivers whose courses cross this region, on its cells."""
+    from .hydrology_export import saved_named_rivers
+    from .manifest import read_json
+    from .river_courses import course_stretches, numbered_courses
+    from .world_labels import current_names
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        return []
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    names = current_names(world_dir, summary)
+    river_names = names.get("rivers") or {}
+    if not river_names:
+        return []
+    with np.load(data_path, allow_pickle=False) as data:
+        height, width = data["elevation"].shape
+        land = np.asarray(data["land"], dtype=bool) if "land" in data.files else None
+    hydro = saved_named_rivers(world_dir, land)
+    if hydro is None:
+        return []
+    order = (names.get("feature_order") or {}).get("rivers")
+    features = []
+    for number, course in numbered_courses(hydro, order):
+        name = river_names.get(f"R{number}")
+        if not name:
+            continue
+        for stretch in course_stretches(hydro, course):
+            cells = np.asarray(stretch, dtype=np.int64).reshape(-1)
+            cells = cells[(cells >= 0) & (cells < height * width)]
+            if cells.size < 2:
+                continue
+            rows, cols = np.divmod(cells, width)
+            lat = 90.0 - (rows.astype(float) + 0.5) * 180.0 / height
+            lon = -180.0 + (cols.astype(float) + 0.5) * 360.0 / width
+            xs, ys = frame.forward_km(lat, lon)
+            path = []
+            run = []
+            for x, y in zip(np.asarray(xs, dtype=float).tolist(),
+                            np.asarray(ys, dtype=float).tolist()):
+                if not (math.isfinite(x) and math.isfinite(y)):
+                    if len(run) >= 2:
+                        path.extend(_densify_path(run))
+                    run = []
+                    continue
+                col = (x - frame.x_min_km) / frame.cell_km - 0.5
+                row = (frame.y_max_km - y) / frame.cell_km - 0.5
+                if -1.0 <= row <= frame.h and -1.0 <= col <= frame.w:
+                    run.append([row, col])
+                else:
+                    if len(run) >= 2:
+                        path.extend(_densify_path(run))
+                    run = []
+            if len(run) >= 2:
+                path.extend(_densify_path(run))
+            if len(path) >= 2:
+                features.append({"kind": "river", "name": str(name), "path": path})
+    return features
+
+
+def _region_river_features(world_dir: str, record: Mapping[str, Any], frame,
+                           fields: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """The river names a region map letters, with a path on the heightmap."""
+    features: List[Dict[str, Any]] = []
+    source = record.get("frame") or {}
+    source_h = int(source.get("height") or frame.h)
+    source_w = int(source.get("width") or frame.w)
+    river = fields.get("is_river")
+    river_mask = None if river is None else np.asarray(river, dtype=bool)
+    for feature in record.get("earth_features") or ():
+        if feature.get("kind") != "river":
+            continue
+        name = feature.get("name")
+        if isinstance(name, Mapping):
+            name = name.get("name")
+        if not name:
+            continue
+        cell = feature.get("cell")
+        if not (isinstance(cell, (list, tuple)) and len(cell) >= 2):
+            at = feature.get("at")
+            if isinstance(at, (list, tuple)) and len(at) >= 2:
+                cell = [float(at[1]) * source_h - 0.5, float(at[0]) * source_w - 0.5]
+            else:
+                continue
+        row, col = _on_heightmap(float(cell[0]), float(cell[1]), source_h, source_w, frame)
+        path = _river_cells_from(river_mask, row, col)
+        if len(path) >= 2:
+            features.append({"kind": "river", "name": str(name), "path": path})
+    try:
+        features.extend(_world_rivers_on_region(world_dir, frame))
+    except (LookupError, ValueError, OSError, KeyError):
+        pass
+    return features
+
+
 def _frame_facts(frame) -> Dict[str, Any]:
     from .flat_closer import sheet_facts
     flat = sheet_facts(frame)
@@ -800,11 +963,15 @@ def region_ground(world_dir: str, rid: str, level: str) -> Ground:
             rivers = _reach_rivers(path, frame)
             break
     places = []
+    record: Dict[str, Any] = {}
     try:
         from .region_peoples import read as read_peoples
-        rows = read_peoples(world_dir, rid, level).get("places") or []
+        record = dict(read_peoples(world_dir, rid, level) or {})
+        rows = record.get("places") or []
     except (LookupError, ValueError, OSError):
         rows = []
+    rivers = _name_continent_rivers(
+        rivers, _region_river_features(world_dir, record, frame, fields))
     for place in rows:
         x, y = frame.forward_km(np.array([place["lat"]]), np.array([place["lon"]]))
         places.append({"id": place["id"], "name": place["name"], "class": place["class"],

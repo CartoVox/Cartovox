@@ -279,6 +279,42 @@ def test_continent_reaches_take_the_names_the_map_shows():
     assert "_name_continent_rivers" in source[start:end]
 
 
+def test_region_reaches_take_the_names_the_map_shows():
+    """A region pack listed its reaches with no name, though the region map
+    letters the river."""
+    river = np.zeros((12, 12), dtype=bool)
+    river[5, 2:6] = True
+    record = {
+        "frame": {"height": 12, "width": 12},
+        "earth_features": [
+            {"kind": "river", "name": "The Long", "cell": [5, 3]},
+            {"kind": "lake", "name": "Still", "cell": [1, 8]},
+        ],
+    }
+    frame = type("Frame", (), {"h": 12, "w": 12})()
+    features = ep._region_river_features("/no/such/world", record, frame, {"is_river": river})
+    rivers = [
+        {"id": "reach-0", "cols": [2.0, 3.0, 4.0, 5.0], "rows": [5.0, 5.0, 5.0, 5.0],
+         "discharge_m3s": 40.0},
+        {"id": "reach-1", "cols": [8.0, 9.0], "rows": [1.0, 1.0], "discharge_m3s": 2.0},
+    ]
+    named = ep._name_continent_rivers(rivers, features)
+    assert named[0]["name"] == "The Long"
+    assert named[1].get("name") in (None, "")
+    ground = _ground()
+    ground.rivers = named
+    pack = ep.build(ground, "godot", 1024)
+    drawn = json.loads(pack["files"]["rivers.json"])["rivers"]
+    assert {row["name"] for row in drawn} == {"The Long", None}
+    from pathlib import Path
+    source = (Path(__file__).resolve().parents[1] / "world" / "engine_pack.py").read_text(encoding="utf-8")
+    start = source.index("def region_ground")
+    end = source.index("def file_stem")
+    body = source[start:end]
+    assert "_region_river_features" in body
+    assert "_name_continent_rivers" in body
+
+
 def test_a_drawn_town_that_stands_is_listed_once(tmp_path):
     """Its mark on the drawing is a layer of the World map; a continent's own
     places and its files would hold the same town twice."""
