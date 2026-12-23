@@ -193,7 +193,10 @@
     function paint(route) {
       // Native modal dialogs make the rail inert. Carry the same control
       // into their top layer, anchored to the rail's position.
-      const layer = route.dialog ? byId(route.dialog) : route.title ? byId('title-screen') : null;
+      const dialog = route.dialog ? byId(route.dialog) : null;
+      // A panel docked on the map is a dialog that leaves the rail in reach.
+      const docked = dialog?.tagName === 'DIALOG' && !dialog.matches(':modal');
+      const layer = dialog ? (docked ? null : dialog) : route.title ? byId('title-screen') : null;
       const host = layer || (visible(home) ? home : doc.body);
       if (button.parentElement !== host) {
         if (button.parentElement === home && visible(button)) {

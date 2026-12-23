@@ -2341,6 +2341,18 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 ):has(> .world-tool-ledge[data-tool-scope="view"]) > :is(.icon-btn, [data-panel-close], .cell-inspector-actions) {
   order: 100;
 }
+/* At the largest text the pin's words left the title a word a line, and the
+   header took most of a short window's panel: the pin takes the next row. */
+:root[data-text-scale="1.25"] :where(body.world-workspace-ready) #tab-studio :is(
+  .explorer-panel-head, .cell-inspector-head
+):has(> .world-tool-ledge[data-tool-scope="view"]) { flex-wrap: wrap; }
+:root[data-text-scale="1.25"] :where(body.world-workspace-ready) #tab-studio :is(
+  .explorer-panel-head, .cell-inspector-head
+):has(> .world-tool-ledge[data-tool-scope="view"]) > div:not(.world-tool-ledge) { flex: 1 1 0; min-width: 0; }
+:root[data-text-scale="1.25"] :where(body.world-workspace-ready) #tab-studio .world-tool-ledge[data-tool-scope="view"] {
+  order: 101;
+  flex: 1 0 100%;
+}
 
 /* Hide controls leaves one header row; the line returns with Show controls. */
 :where(body.world-workspace-ready) #tab-studio #editor-toolbar.is-minimized > summary > .world-tool-ledge {

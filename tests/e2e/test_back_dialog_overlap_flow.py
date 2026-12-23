@@ -12,6 +12,7 @@ own heading: they may touch the page, never the words.
 from __future__ import annotations
 
 import pytest
+from playwright.sync_api import expect
 
 from browser_helpers import open_library_shape, ring_step
 
@@ -100,3 +101,19 @@ def test_back_never_covers_any_dialog_heading(atlas_page):
 
         workshop.locator("[data-panel-close]").first.click()
         workshop.wait_for(state="hidden")
+
+
+def test_a_panel_docked_on_the_map_leaves_back_beside_the_logo(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.locator("#map-tools-menu > summary").click()
+    page.locator("#btn-trade-flows").click()
+    expect(page.locator("#trade-flows")).to_be_visible()
+    expect(page.locator(".brand-group > #app-back")).to_be_enabled()
+    # Its handle and buttons are drawn in the light panel's own ink.
+    page.evaluate("atlasAppSettings.set({appearance: {theme: 'atlas-light'}})")
+    ink = page.evaluate("""() => { const probe = document.createElement('i'); probe.style.color = 'var(--ink-3)';
+      document.getElementById('trade-flows').append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; }""")
+    expect(page.locator("#trade-flows .map-panel-control").first).to_have_css("color", ink)
+    page.locator("#app-back").click()
+    expect(page.locator("#trade-flows")).to_be_hidden()

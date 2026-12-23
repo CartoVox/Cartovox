@@ -479,8 +479,9 @@
 }
 /* Political titles fit beside the existing compact Lore fields. */
 @layer workspaces {
-  .le-hierarchy-settings, .le-hierarchy-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 10px; }
+  .le-hierarchy-settings, .le-hierarchy-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15em), 1fr)); gap: 10px; margin-bottom: 10px; }
   .le-hierarchy-settings label, .le-hierarchy-names label { display: grid; gap: var(--space-1); font-size: var(--text-xs); color: var(--ink-2); }
+  .le-hierarchy-names input { width: 100%; min-width: 0; box-sizing: border-box; }
   .le-hierarchy-names [hidden] { display: none; }
   .le-hierarchy-preview { color: var(--accent); font-size: var(--text-sm); margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
 }
