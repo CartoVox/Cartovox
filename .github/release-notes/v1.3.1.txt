@@ -114,6 +114,12 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
 
 ## Fixes
+- Sculpt strokes that move a coastline finish much sooner, and rain and biomes around an edit are closer to a full rebuild.
+- In a region world, Read the climate and What changed speak of your region, not the whole planet. On a disc, What changed counts only the disc.
+- Word files, e-books and Fantasy Grounds modules stay readable when a text holds stray control characters or a line break pasted from Word.
+- Text from Word with doubled underscores or an address in angle brackets keeps every character, and a long run of spaces no longer stalls a book export.
+- Damaged or far too large height files are refused in plain words, and a heightmap with a damaged lake note imports as plain ground.
+- On Windows, maps keep drawing when an old map tile is still in use.
 - Lexicon: typed words survive a refused save or a build, and always stay in their own world.
 - Dynasty studio: details you typed stay when you add or choose another member, or while a save is running.
 - Vector editor: a point moved during a save stays where you put it.

@@ -201,8 +201,9 @@ def _history_key(name: str) -> tuple[str, int]:
 
 def _printable(value: Any) -> str:
     """Words without the control characters Word and e-book files have no
-    place for: one makes the whole book unreadable."""
-    return re.sub(r"[\x00-\x08\x0e-\x1f]", "", str(value or ""))
+    place for: one makes the whole book unreadable. A line or page break
+    pasted from Word (a vertical tab, a form feed) stays a line break."""
+    return re.sub(r"[\x00-\x08\x0e-\x1f]", "", re.sub(r"[\x0b\x0c]", "\n", str(value or "")))
 
 
 def _clean_detail(value: Any, *, limit: int, multiline: bool = False) -> str:

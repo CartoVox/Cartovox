@@ -158,7 +158,7 @@ def test_a_control_character_from_an_old_text_file_leaves_the_book_readable(tmp_
     """An escape or a printer's code in an imported text made a Word file
     Word called damaged, and an e-book no reader opened."""
     import xml.etree.ElementTree as ET
-    world = _book(tmp_path, dedication="For \x01you.")
+    world = _book(tmp_path, dedication="For \x01you,\x0bas Word breaks a line.\x0cAnd a page.")
     create_chapter(world, "Book", "Old", markdown="The \x1bold\x02 road.\n")
     with zipfile.ZipFile(export_book(world, "Book", form)["path"]) as bundle:
         parts = {name: bundle.read(name) for name in bundle.namelist()
