@@ -65,7 +65,7 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]], *, 
     their facts and every page with its linked places (world/website_nature.py);
     an estimate only counts the pages."""
     from .lore_scope import catalog as lore_catalog
-    from .player_vault import hidden_names, player_text, player_value
+    from .player_vault import hidden_names, player_fields, player_text, player_value
     from .lore_structured import dossier_payload, search_terms as structured_terms
 
     taken: set = set()
@@ -133,7 +133,7 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]], *, 
         entries = [{**row, "shown": website_pictures.of_entry(row, hidden),
                     "text": player_text(row.get("text"), hidden),
                     "structured": player_value(row.get("structured"), hidden),
-                    "fields": player_value(row.get("fields") or {}, hidden),
+                    "fields": player_fields(row.get("fields"), hidden),
                     "scope": player_value(row.get("scope") or {}, hidden),
                     "tags": [tag for tag in row.get("tags") or () if not _tag_names(tag, hidden)]} for row in entries]
     for row in entries:

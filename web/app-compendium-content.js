@@ -20,6 +20,7 @@
           escapeHtml: actions.escapeHtml,
           host: () => elements.dossierContent,
           openEntry: id => openGazetteerEntry(id),
+          requestConfirmation: actions.requestConfirmation,
         });
       }
 
@@ -187,6 +188,7 @@
           openGazetteer: id => services.gazetteerDomain.show(id),
           followJob: () => actions.restoreGenerationState(),
           openExternal: actions.openAppFile,
+          requestConfirmation: actions.requestConfirmation,
         });
       }
 

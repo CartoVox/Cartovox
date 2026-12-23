@@ -105,6 +105,7 @@
           document, window, state,
           fetch: (...args) => window.fetch(...args),
           announce: actions.announceInteraction,
+          requestConfirmation: actions.requestConfirmation,
           claimPanel: panelId => actions.claimWorldPanel(panelId),
           currentGeoFrame: () => actions.currentGeoFrame(),
           renameRegion: (regionId, name, current) => services.loreEditorDomain.rename('regions', regionId, name, current),

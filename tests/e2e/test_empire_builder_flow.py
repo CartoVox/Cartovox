@@ -117,7 +117,7 @@ def test_empire_builder_opens_runs_a_few_years_and_closes(atlas_page, viewport):
     if tab.is_visible():
         tab.click()
     frame.locator("#btn-chronicle-popout").click()
-    expect(frame.locator("#chronicle-explorer .exp-title")).to_have_text("Chronik des Durchlaufs")
+    expect(frame.locator("#chronicle-explorer .exp-title")).to_have_text("Chronik des Laufs")
     frame.locator("#exp-search").fill("Krieg")
     expect(frame.locator("#exp-log-list .pill").first).to_have_text("Krieg")
     expect(frame.locator("#exp-log-list")).to_contain_text("Eine Plündererbande")

@@ -114,6 +114,10 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
 
 ## Fixes
+- A hidden place named in a custom field's name stays off the players' website.
+- Removing a lexicon root, a drawn tie, an invitation note or a detail section asks first, and every question uses the app's own window.
+- The family relation window keeps your choices until you save or cancel.
+- Saving an Empire Builder run again with fewer empires removes the leftover pages, except those you edited.
 - On region maps, bogs follow the ground instead of showing as blocks, no trees grow where it is too cold for them, and changing or restoring the climate updates the region too.
 - In Real Earth regions, small islands take the climate of the nearby shore instead of turning to ice, and the sea floor no longer shows a straight seam.
 - On region worlds, a frontier campaign no longer starts at the edge of the map, and the players' page, player view and player atlas open on what the party has seen.
@@ -138,7 +142,9 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Panels, Find places and Saved views read whole at the largest text size, and the buttons beside a saved measurement are easier to hit.
 - The world brief understands more everyday descriptions, and the first steps use plainer words.
 - A renamed place shows its new name straight away, and Trash tells you how to bring things back.
-- On discs and flat worlds, climate, weather, map readings, measuring and Go to coordinates speak of the hub, the rim or the middle instead of latitude, poles and the equator.
+- On discs and flat worlds, climate, weather, map readings, measuring, notes, battles, homelands and Go to coordinates speak of the hub, the rim or the middle instead of latitude, poles and the equator, and places can be typed that way.
+- An area on a flat world shows and takes its true width and height in kilometres.
+- Two exports side by side no longer stop each other.
 - A world made from its own heightmap keeps its lakes (heightmaps exported from this version on; not yet discs).
 - Deltas, harbours and sea lanes name the sea they really touch.
 - A two-sided disc's engine pack holds both faces, front and back, on one height scale.
