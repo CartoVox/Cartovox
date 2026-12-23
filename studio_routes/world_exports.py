@@ -245,10 +245,12 @@ def get_engine_pack(world_id: str, world_dir: str, query: Query,
     """The World map's ground for Unity, Unreal Engine or Godot, as a zip
     (world/engine_pack.py): RAW heightmap, splatmaps, rivers, settlements."""
     try:
-        from world.engine_pack import world_ground, write_pack
-        result = write_pack(world_ground(world_dir), os.path.join(world_dir, "exports"),
-                            _query_value(query, "engine", "unity"), _query_value(query, "size"),
-                            _query_value(query, "tiles", "1"))
+        from world.engine_pack import disc_grounds, world_ground, write_pack, write_sides
+        sides = disc_grounds(world_dir)
+        write = write_pack if sides is None else write_sides
+        result = write(sides or world_ground(world_dir), os.path.join(world_dir, "exports"),
+                       _query_value(query, "engine", "unity"), _query_value(query, "size"),
+                       _query_value(query, "tiles", "1"))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError) as exc:
@@ -1474,7 +1476,8 @@ def get_pdf_atlas_plan(_world_id: str, world_dir: str, query: Query,
 
 def get_script_fonts(_world_id: str, world_dir: str, query: Query,
                      _params: Mapping[str, str]) -> RouteResponse:
-    """Which Chinese, Japanese or Korean names this computer cannot draw."""
+    """Which Chinese, Japanese or Korean names this computer cannot draw.
+    Han alone is named as Chinese or Japanese characters."""
     from world.glyph_fallback import world_script_font_notice
     from world.ui_text import sidecars
     extra = []

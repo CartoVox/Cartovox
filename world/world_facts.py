@@ -127,6 +127,28 @@ def measure_token(kind: str, value: float) -> str:
     return "{{%s:%s}}" % (kind, f"{float(value):g}")
 
 
+def _peak_note(world_dir: str, cell_km: float) -> Text:
+    """The summit tables' note: a globe's cell is named at the equator, a
+    disc's near the hub, a flat sheet's on the sheet."""
+    prominence = measure_token('length-m', DISTINCT_PEAK_PROMINENCE_M)
+    cell = measure_token('distance-km', round(cell_km))
+    from .disc_worlds import disc_of
+    from .flat_closer import sheet_for
+    tail = ("Prominence is the summit's height above the highest col linking it to higher ground; "
+            "a landmass's highest summit is prominent by its whole height above the sea.")
+    if disc_of(world_dir) is not None:
+        return Text("Summits rising at least {prominence} above their key col, "
+                    "read from the saved elevation at about {cell} a cell near the hub. "
+                    + tail, prominence=prominence, cell=cell)
+    if sheet_for(world_dir) is not None:
+        return Text("Summits rising at least {prominence} above their key col, "
+                    "read from the saved elevation at about {cell} a cell on the sheet. "
+                    + tail, prominence=prominence, cell=cell)
+    return Text("Summits rising at least {prominence} above their key col, "
+                "read from the saved elevation at about {cell} a cell at the equator. "
+                + tail, prominence=prominence, cell=cell)
+
+
 def _of(plain: str, with_the: str, field: str, name: Any) -> Text:
     """A phrase about a named place, the name as it reads inside it:
     "Basin of the Motuwaka". A name's leading "The" is the phrase's own
@@ -421,12 +443,7 @@ def _land_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
     prominent = [peak_row(peak) for peak in sorted(
         distinct, key=lambda item: (-item.prominence_m, item.cell))[:PEAK_ROWS]]
     cell_km = 2.0 * math.pi * grid.radius / grid.w
-    peak_note = Text("Summits rising at least {prominence} above their key col, "
-                     "read from the saved elevation at about {cell} a cell at the equator. "
-                     "Prominence is the summit's height above the highest col linking it to higher ground; "
-                     "a landmass's highest summit is prominent by its whole height above the sea.",
-                     prominence=measure_token('length-m', DISTINCT_PEAK_PROMINENCE_M),
-                     cell=measure_token('distance-km', round(cell_km)))
+    peak_note = _peak_note(world.dir, cell_km)
     no_summit = Text("No summit rises {height} above its surroundings.",
                      height=measure_token('length-m', DISTINCT_PEAK_PROMINENCE_M))
 

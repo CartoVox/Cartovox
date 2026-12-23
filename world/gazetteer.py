@@ -35,7 +35,7 @@ from .measurements import LAND_BASIS
 from .political_presentation import NO_REALMS_YET
 from .government_reading import reading_rows as government_reading_rows
 from . import author_seasons
-from .ui_text import Figure, Joined, Text
+from .ui_text import Figure, Joined, Text, disc_hub_text, sheet_middle_text
 
 SCHEMA_VERSION = 1
 
@@ -192,6 +192,8 @@ TRAVEL_MODES = (
 )
 OVERLAND_DETOUR = 1.25
 MAX_NEIGHBOURS = 8
+#: The farthest up its river a port is marked: its sea is the nearest within it.
+PORT_INLAND_KM = 160.0
 MAX_LIST = 12
 
 COMPASS = ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
@@ -612,6 +614,13 @@ class _World:
         return read_shared_json(os.path.join(self.dir, "world_summary.json"), {}) or {}
 
     @cached_property
+    def named_waters(self):
+        """Which named sea each cell of the world's water is of
+        (world/named_waters.py), or None where nothing was saved to say."""
+        from .named_waters import of_world
+        return of_world(self.dir, self.names)
+
+    @cached_property
     def tongue_specs(self) -> Dict[str, Any]:
         """Every family as the generator spells it now, with this world's
         own tongues and the Lexicon's changes in."""
@@ -845,19 +854,11 @@ class _World:
         if self.disc is not None:
             from .disc_worlds import hub_of
             at = hub_of(self.disc, la, lo)
-            values = dict(distance=_fmt(at["distance_km"]), bearing=_fmt(at["bearing_deg"]))
-            return (Text("{distance} km from the hub on the back, bearing {bearing}°", **values)
-                    if at.get("face") == "back" else
-                    Text("{distance} km from the hub, bearing {bearing}°", **values))
+            return disc_hub_text(_fmt(at["distance_km"]), _fmt(at["bearing_deg"]), at.get("face"))
         if self.sheet is None:
             return _coord(lat, lon)
         east, north = self._sheet_offset(0.0, 0.0, la, lo)
-        values = dict(east=_fmt(abs(east)), north=_fmt(abs(north)))
-        if east >= 0:
-            return (Text("{east} km east and {north} km north of the middle", **values) if north >= 0
-                    else Text("{east} km east and {north} km south of the middle", **values))
-        return (Text("{east} km west and {north} km north of the middle", **values) if north >= 0
-                else Text("{east} km west and {north} km south of the middle", **values))
+        return sheet_middle_text(east, north, _fmt(abs(east)), _fmt(abs(north)))
 
     @cached_property
     def disc(self) -> Optional[Dict[str, Any]]:
@@ -2287,8 +2288,16 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
     elif (climate.get('ground_status') or {}).get('status') == 'unavailable':
         facts.append(_fact(Text('Ground underfoot'), climate['ground_status']['note'], DERIVED))
     if climate.get("sst_anomaly_c") is not None:
-        facts.append(_fact(Text("Sea surface anomaly"), Text("{anomaly} °C against the latitude norm",
-                                                              anomaly=_fmt(climate.get("sst_anomaly_c"), 1)), DERIVED))
+        anomaly = _fmt(climate.get("sst_anomaly_c"), 1)
+        if world.disc is not None:
+            sst = Text("{anomaly} °C against the norm at this distance from the hub",
+                       anomaly=anomaly)
+        elif world.sheet is not None:
+            sst = Text("{anomaly} °C against the norm of this band of the sheet",
+                       anomaly=anomaly)
+        else:
+            sst = Text("{anomaly} °C against the latitude norm", anomaly=anomaly)
+        facts.append(_fact(Text("Sea surface anomaly"), sst, DERIVED))
     current_from = _compass_from(climate.get("current_east"), climate.get("current_north"))
     if current_from:
         facts.append(_fact(Text("Current"), Text(
@@ -2719,10 +2728,15 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
     elif calendar.get("seasonless"):
         pass    # no noon and no season to read it by; the place's cell says its sun
     elif tilt is not None and la is not None and abs(la) + tilt >= 90.0:
-        facts.append(_fact(Text("Midnight sun"), Text(
-            "this far poleward the sun neither sets on the longest days nor rises on the shortest")
-            if author_seasons.by_light(world.config) else Text(
-            "this far poleward the sun neither sets in high summer nor rises in deep winter"), DERIVED))
+        if world.disc is not None:
+            midnight = (Text("this close to the hub the sun neither sets on the longest days nor rises on the shortest")
+                        if author_seasons.by_light(world.config) else Text(
+                        "this close to the hub the sun neither sets in high summer nor rises in deep winter"))
+        else:
+            midnight = (Text("this far poleward the sun neither sets on the longest days nor rises on the shortest")
+                        if author_seasons.by_light(world.config) else Text(
+                        "this far poleward the sun neither sets in high summer nor rises in deep winter"))
+        facts.append(_fact(Text("Midnight sun"), midnight, DERIVED))
     elif tilt is not None and la is not None:
         summer = 90.0 - abs(abs(la) - tilt)
         winter = max(0.0, 90.0 - (abs(la) + tilt))
@@ -5386,6 +5400,20 @@ _COMPASS = ("north", "north-east", "east", "south-east",
             "south", "south-west", "west", "north-west")
 
 
+def _delta_sea(world: _World, record: Mapping[str, Any]) -> Optional[Tuple[str, str]]:
+    """``(id, name)`` of the named water a delta's arms reach: the one its
+    mouth and the new ground of its plain touch the most (world/named_waters.py),
+    never the nearest name. None where that water has no name."""
+    waters = world.named_waters
+    row, col = _num(record.get("row")), _num(record.get("col"))
+    if waters is None or row is None or col is None:
+        return None
+    height, width = waters.land.shape
+    if not (0 <= row < height and 0 <= col < width):
+        return None
+    return waters.beside([int(row) * width + int(col), *(record.get("plain_cells") or ())])
+
+
 def _river_delta_fact(world: _World, fid: str):
     """The delta a river ends in, from the build's own record of its deltas.
 
@@ -5396,9 +5424,7 @@ def _river_delta_fact(world: _World, fid: str):
     record = for_river(world.summary, fid)
     if record is None:
         return None
-    lat, lon = _num(record.get("lat")), _num(record.get("lon"))
-    sea = (_nearest_water(world, {"lat": lat, "lon": lon})
-           if lat is not None and lon is not None else None)
+    sea = _delta_sea(world, record)
     bearing = _num(record.get("bearing_deg"))
     area = _num(record.get("plain_area_km2")) or 0.0
     from .deltas import FORM_PHRASES
@@ -5607,7 +5633,24 @@ def _sea_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
         radius = max(300.0, math.sqrt((_num(site.get("area_km2")) or 0.0) / math.pi) * 1.3)
     if body:
         facts.append(_fact(Text("Greatest extent"), _km(body.get("length_km")), DERIVED))
-    ports = [row for row in _nearest_settlements(world, lat, lon, limit=200, radius_km=radius) if row.get("port")]
+    # What is on this sea is read from its own water; a circle round its name
+    # took in the harbours of the seas beside it, and missed its far shores.
+    waters = world.named_waters
+    key = f"{kind}:{fid}"
+    if waters is not None and not waters.cells(key).size:
+        waters = None  # a save whose sea is not found again: the circle is all there is
+
+    def on_it(at_lat: Any, at_lon: Any, reach_km: float = 0.0) -> bool:
+        if waters is None:
+            return world.km(lat, lon, at_lat, at_lon) <= radius
+        found = waters.near(at_lat, at_lon, max(1, math.ceil(reach_km / waters.cell_km)))
+        return found is not None and found[0] == key
+
+    def harbour(row: Mapping[str, Any]) -> bool:
+        town = world.settlements_by_id[str(row["id"]).split(":", 1)[1]]
+        return bool(row.get("port")) and on_it(town["lat"], town["lon"], PORT_INLAND_KM)
+
+    ports = [row for row in _nearest_settlements(world, lat, lon, limit=len(world.settlements)) if harbour(row)]
     if ports:
         facts.append(_fact(Text("Harbours on it"), ", ".join(row["name"] for row in ports[:8]), DERIVED))
         dossier["related"].extend({"id": row["id"], "name": row["name"], "kind": "cities",
@@ -5626,13 +5669,13 @@ def _sea_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
             if not coords:
                 continue
             mid = coords[len(coords) // 2]
-            if world.km(lat, lon, mid[1], mid[0]) <= radius:
+            if on_it(mid[1], mid[0]):
                 near.append(lane["properties"].get("name"))
         if near:
             facts.append(_fact(Text("Sea lanes"), ", ".join(str(n) for n in near[:6]), DERIVED))
     powers = [row for row in (world.summary.get("places_of_power") or []) if isinstance(row, Mapping) and row.get("theme") == "ocean"]
     for power in powers:
-        if lat is not None and _num(power.get("lat")) is not None and world.km(lat, lon, power["lat"], power["lon"]) <= radius:
+        if lat is not None and _num(power.get("lat")) is not None and on_it(power["lat"], power["lon"]):
             facts.append(_fact(Text("Something in the water"), f"{power.get('name')}: {power.get('why')}", MEASURED))
     dossier["sections"].append(_section("sea", Text("The water"), facts))
     _landmark_common(world, dossier, lat, lon, name=name, bucket=kind, fid=fid)
@@ -6737,7 +6780,13 @@ def _extreme_dossier(world: _World, fid: str) -> Dict[str, Any]:
             dossier["related"].append({"id": f"ranges:{found[0]}", "name": found[1],
                                        "kind": "ranges", "relation": Text("its range")})
     else:
-        found = _nearest_water(world, point)
+        waters = world.named_waters
+        within = waters.near(lat, lon, 0) if waters is not None else None
+        if within:
+            facts.append(_fact(Text("In"), within[1], DERIVED, Text("the named water this point lies in")))
+            dossier["related"].append({"id": within[0], "name": within[1], "kind": within[0].split(":", 1)[0],
+                                       "relation": Text("the water it lies in")})
+        found = None if within else _nearest_water(world, point)
         if found:
             facts.append(_fact(Text("Nearest named water"), Text("{water}, {distance} away", water=found[1],
                                                                   distance=_km(found[2])), DERIVED))
@@ -7723,9 +7772,19 @@ def _sky_overview_dossier(world: _World) -> Dict[str, Any]:
     stories = [{"kind": "story", "title": row["name"], "text": excerpt(row["lore"]["story"]), "status": AUTHORED}
                for row in sky["figures"] if row["lore"].get("story")]
     dossier["sections"].append(_section("stories", Text("Stories in the stars"), items=stories, status=AUTHORED))
-    dossier["caveats"].append(Text("The constellations are the author's where they drew them, else the "
-                                   "observatory's; seasons are where the sun stands opposite a figure at "
-                                   "midnight, in the northern hemisphere's words."))
+    if world.disc is not None:
+        sky_caveat = Text("The constellations are the author's where they drew them, else the "
+                          "observatory's; seasons are where the sun stands opposite a figure at "
+                          "midnight, in the hub's and the rim's words.")
+    elif world.sheet is not None:
+        sky_caveat = Text("The constellations are the author's where they drew them, else the "
+                          "observatory's; seasons are where the sun stands opposite a figure at "
+                          "midnight.")
+    else:
+        sky_caveat = Text("The constellations are the author's where they drew them, else the "
+                          "observatory's; seasons are where the sun stands opposite a figure at "
+                          "midnight, in the northern hemisphere's words.")
+    dossier["caveats"].append(sky_caveat)
     return _finish(world, dossier)
 
 

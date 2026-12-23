@@ -863,9 +863,12 @@
       const lat = Number(match[1]);
       const lon = Number(match[2]);
       if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return null;
+      const shaped = globalThis.AtlasMapGeometry?.shapedPointText?.({ lat, lon }) || null;
       return {
         id: 'goto:coordinates', group: 'Go to',
-        label: uiText('Go to {lat}°{ns}, {lon}°{ew}', {
+        label: shaped
+          ? uiText('Go to {place}', { place: shaped })
+          : uiText('Go to {lat}°{ns}, {lon}°{ew}', {
           lat: decimalText(Math.abs(lat).toFixed(2)), ns: lat < 0 ? uiText('S') : uiText('N'),
           lon: decimalText(Math.abs(lon).toFixed(2)), ew: lon < 0 ? uiText('W') : uiText('E') }),
         hint: 'Centre the map there and open the inspector', needsWorld: true,

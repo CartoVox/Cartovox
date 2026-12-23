@@ -406,7 +406,9 @@ def needs_fallback(text: str) -> bool:
 
 
 #: Scripts this copy cannot bundle a face for: they need one the computer has.
-_CJK_SCRIPTS = ("Chinese", "Japanese", "Korean")
+#: Han alone may be Chinese or Japanese, so that notice names both.
+_HAN_ONLY = "Chinese or Japanese characters"
+_CJK_SCRIPTS = (_HAN_ONLY, "Japanese", "Korean")
 _SCRIPT_LABEL = {name: Text(name) for name in _CJK_SCRIPTS}
 _NAME_FILES = ("world_summary.json", "world_lore.json", "overrides.json")
 
@@ -460,7 +462,8 @@ def _glyph_drawable(ch: str, paths: Sequence[str]) -> bool:
 
 
 def undrawable_scripts(texts: Iterable) -> tuple[str, ...]:
-    """Chinese, Japanese or Korean whose letters no face on this computer has."""
+    """Chinese, Japanese or Korean whose letters no face on this computer has.
+    A name written only in Han characters is named as Chinese or Japanese."""
     pieces = [str(text) for text in texts if text]
     if not pieces:
         return ()
@@ -478,7 +481,7 @@ def undrawable_scripts(texts: Iterable) -> tuple[str, ...]:
             elif _kana(code):
                 found.add("Japanese")
             elif _han(code):
-                found.add("Japanese" if has_kana else "Korean" if has_hangul else "Chinese")
+                found.add("Japanese" if has_kana else "Korean" if has_hangul else _HAN_ONLY)
     return tuple(name for name in _CJK_SCRIPTS if name in found)
 
 

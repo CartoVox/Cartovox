@@ -24,7 +24,7 @@ from uuid import uuid4
 
 from .jobs import GenerationCancelled
 from .manifest import atomic_write_json, read_json
-from .ui_text import Text
+from .ui_text import Joined, Text
 from .windows_safe import move_path
 
 ROOT_NAME = ".web-exports"
@@ -112,6 +112,27 @@ def seconds_for(world_dir: str, layers: Mapping[str, str], top: int) -> Dict[str
     return {"seconds": [round(low, 1), round(high, 1)], "undrawn_tiles": missing, "time": said}
 
 
+#: Said while there is no pace: without it the job's own straight line
+#: promised a time from no tile at all, longer at each look.
+NO_PACE = {"eta": None, "range": None, "confidence": None}
+#: Heavy work that makes a world, named by the world it makes.
+WORLD_BUILDS = frozenset({"generation", "resimulate", "world_recovery", "version_update",
+                          "resolution_upgrade", "rebuild_draft"})
+
+
+def held_up() -> Optional[Text]:
+    """Why map tiles are drawn slowly now, or None. A world build has the
+    memory the map's workers would take (map_tile_pool.machine_pool_size), so
+    an export beside one draws its tiles in the server, a few at a time."""
+    from .jobs import MEMORY_GATE
+    work = MEMORY_GATE.occupant_card()
+    if work is None:
+        return None
+    if work.get("kind") in WORLD_BUILDS and work.get("name"):
+        return Text("{world} is being built: map tiles are drawn slowly until it is done", world=work["name"])
+    return Text("Other work is running: map tiles are drawn slowly until it is done")
+
+
 class Watch:
     """What an export tells as it draws: places done, and the time left at
     the pace of the places drawn so far. Raises when the author stops it."""
@@ -122,6 +143,7 @@ class Watch:
         self.total = self.layers = self.done = self.drawn = self.to_draw = 0
         self.seconds = 0.0
         self.workers = 1
+        self.slowed = False
         self.began = self._said = 0.0
         self._recent: deque = deque(maxlen=RECENT_PLACES)
 
@@ -149,6 +171,19 @@ class Watch:
         if self.done == self.total or time.monotonic() - self._said >= 0.5:
             self._say()
 
+    def waiting(self) -> None:
+        """The next place is not drawn yet: beside a world build the first
+        can take a minute, so what holds it up is said again."""
+        self.check()
+        if time.monotonic() - self._said >= 2:
+            self._say()
+
+    def reading(self) -> None:
+        """Before the first tile, when a build beside it makes that slow."""
+        why = held_up()
+        if why is not None:
+            self._progress(0.0, Joined([Text("Reading the world…"), why], " · "))
+
     def picture(self) -> None:
         """One of a region's pictures is in the archive."""
         self.place(None, 1)
@@ -171,14 +206,17 @@ class Watch:
     def _say(self) -> None:
         self._said = time.monotonic()
         tiles = self.total * self.layers
+        said = Text("Map tiles: {done} of {total}", done=self.done * self.layers, total=tiles)
+        why = held_up() if self.done < self.total else None
+        self.slowed = self.slowed or why is not None
         self._progress(0.03 + 0.95 * self.done / max(1, self.total),
-                       Text("Map tiles: {done} of {total}", done=self.done * self.layers, total=tiles),
-                       self.left)
+                       said if why is None else Joined([said, why], " · "),
+                       lambda: self.left() or dict(NO_PACE))
 
     def pace(self) -> Optional[float]:
         """Seconds a drawn tile of one layer took one worker, once enough
-        were drawn to say."""
-        return self.seconds / (self.drawn * self.layers) if self.drawn >= 20 else None
+        were drawn to say, and none beside other heavy work."""
+        return self.seconds / (self.drawn * self.layers) if self.drawn >= 20 and not self.slowed else None
 
 
 def run_job(handle, world_dir: str, world_id: str, request: Mapping[str, Any], export_id: str) -> None:
@@ -187,6 +225,7 @@ def run_job(handle, world_dir: str, world_id: str, request: Mapping[str, Any], e
     try:
         watch = Watch(handle.progress, handle.stop_requested)
         folder.mkdir(parents=True)
+        watch.reading()
         path = build(world_dir, request, watch)
         try:
             move_path(path, folder / "export.zip")

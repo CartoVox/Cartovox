@@ -723,10 +723,14 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
             if not np.isfinite([low, step]).all() or step < 0 or picture.mode not in {"L", "I", "I;16", "I;16B", "I;16L"}:
                 raise ValueError("Invalid CartoVox heightmap elevation scale")
             values, original_shape = _bounded_heightmap(picture, low, step)
+            # The lakes the world had, for the build to hold.
+            from . import held_lakes
+            lakes = held_lakes.decode(picture.header_info.get(held_lakes.KEY), original_shape)
             return {"kind": "elevation-metres", "field": values, "rgb": None,
                     "shape": original_shape, "working_shape": list(values.shape),
                     "units": "metres, from the CartoVox PNG scale", "cartovox_heightmap": True,
-                    "sheet": heightmap_sheet(scale)}
+                    "sheet": heightmap_sheet(scale),
+                    **({"lakes": held_lakes.resized(lakes, values.shape)} if lakes is not None else {})}
         original_mode = str(picture.mode)
         if extension in (".tif", ".tiff"):
             measured = _tiff_metres(picture)
@@ -1423,6 +1427,7 @@ def apply_operations(source: Mapping[str, Any],
     rgb = source.get("rgb")
     alpha = source.get("alpha")
     authored_land = source.get("authored_land")
+    lakes = source.get("lakes")  # A CartoVox heightmap's own (world/held_lakes.py).
     applied: List[Dict[str, Any]] = []
     rejected: List[Dict[str, Any]] = []
 
@@ -1442,6 +1447,7 @@ def apply_operations(source: Mapping[str, Any],
                     if span > 0 else field
                 if authored_land is not None:
                     authored_land = ~authored_land
+                lakes = None  # Their hollows are hills now.
                 applied.append({"op": name})
             elif name == "white_sea":
                 from .import_white_sea import apply as sink_white_sea
@@ -1451,6 +1457,7 @@ def apply_operations(source: Mapping[str, Any],
                 at = float(step.get("at", 0.5))
                 field = np.where(field >= at, 1.0, 0.0)
                 authored_land = None  # This explicit rereading replaces the saved coastline.
+                lakes = None
                 applied.append({"op": name, "at": at})
             elif name == "crop":
                 top = max(0, int(step.get("top", 0)))
@@ -1464,6 +1471,8 @@ def apply_operations(source: Mapping[str, Any],
                 field = field[top:bottom, left:right]
                 if authored_land is not None:
                     authored_land = authored_land[top:bottom, left:right]
+                if lakes is not None:
+                    lakes = lakes[top:bottom, left:right]
                 if rgb is not None:
                     rgb = rgb[top:bottom, left:right]
                 if alpha is not None:
@@ -1474,6 +1483,8 @@ def apply_operations(source: Mapping[str, Any],
                 field = np.rot90(field, turns)
                 if authored_land is not None:
                     authored_land = np.rot90(authored_land, turns)
+                if lakes is not None:
+                    lakes = np.rot90(lakes, turns)
                 if rgb is not None:
                     rgb = np.rot90(rgb, turns)
                 if alpha is not None:
@@ -1484,6 +1495,8 @@ def apply_operations(source: Mapping[str, Any],
                 field = np.flip(field, axis=axis)
                 if authored_land is not None:
                     authored_land = np.flip(authored_land, axis=axis)
+                if lakes is not None:
+                    lakes = np.flip(lakes, axis=axis)
                 if rgb is not None:
                     rgb = np.flip(rgb, axis=axis)
                 if alpha is not None:
@@ -1496,6 +1509,8 @@ def apply_operations(source: Mapping[str, Any],
                 field = np.roll(field, by, axis=1)
                 if authored_land is not None:
                     authored_land = np.roll(authored_land, by, axis=1)
+                if lakes is not None:
+                    lakes = np.roll(lakes, by, axis=1)
                 if rgb is not None:
                     rgb = np.roll(rgb, by, axis=1)
                 if alpha is not None:
@@ -1531,6 +1546,7 @@ def apply_operations(source: Mapping[str, Any],
             "source_precision": source.get("source_precision"),
             "rejected": rejected,
             **({"authored_land": authored_land} if authored_land is not None else {}),
+            **({"lakes": lakes} if lakes is not None else {}),
             **({"mosaic": source["mosaic"]} if source.get("mosaic") else {}),
             **({"vector": source["vector"]} if source.get("vector") else {})}
 
@@ -3022,6 +3038,9 @@ def inspect(data: bytes, filename: str = "",
     result["height_evidence"] = height_evidence(guided["cleaned"], evidence_land,
                                                 guided["kind"])
     result["level_sea"] = level_sea(guided["cleaned"], evidence_land, guided["kind"])
+    from . import held_lakes
+    result["lakes_carried"] = held_lakes.count(
+        held_lakes.carried(guided["cleaned"], evidence_land, guided["kind"]))
     result["interview"] = build_interview(
         guided["kind"], reading, drawn=bool(drawn),
         painted_classes=[str(c) for c in painted_classes or ()
@@ -3243,6 +3262,13 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
             "Your heights in metres, interpolated to the simulation grid. "
             "Where an interpolated height disagrees with the confirmed coastline, "
             "it is set to 1 m on land or -1 m in water; consistent heights are kept.")))
+        lakes = int(result.get("lakes_carried") or 0)
+        if lakes:
+            preserved.append(row("Lakes", (
+                f"The heightmap carries {lakes:,} lake{'' if lakes == 1 else 's'}, held at "
+                f"{'its' if lakes == 1 else 'their'} own level wherever the imported ground "
+                f"still has {'its' if lakes == 1 else 'their'} hollow. Other hollows fill or "
+                "stay dry with the new world's climate.")))
         if result.get("level_sea") and (result.get("outcome") or {}).get("ground") != "as_supplied":
             transformed.append(row("Sea floor", (
                 "The file holds one level under the sea and no depths, so CartoVox shapes "
@@ -4377,6 +4403,8 @@ def prepare_generation(data: bytes, filename: str = "",
     # actually asked, so the record says what was chosen and what was left.
     from .import_interview import build_interview, resolve_answers
     evidence = height_evidence(output_cleaned, land, output_kind)
+    from . import held_lakes
+    lakes = held_lakes.carried(output_cleaned, land, output_kind)
     interview = resolve_answers(answers or {}, build_interview(
         output_kind, reading, drawn=bool(drawn),
         painted_classes=[str(c) for c in painted_classes or ()
@@ -4453,6 +4481,15 @@ def prepare_generation(data: bytes, filename: str = "",
             arrays["coverage"] = coverage.astype(np.uint8)
         if (source.get("sheet") or {}).get("projection") in ENCLOSED_SEA_SHEETS:
             arrays["enclosed_seas"] = np.uint8(1)
+        if lakes is not None:
+            if completion:
+                top, left, bottom, right = completion["placed_bounds_pixels"]
+                placed = np.full(completion["canvas_shape"], np.nan, dtype=np.float32)
+                placed[top:bottom, left:right] = held_lakes.resized(
+                    _crop_to_box(lakes, trim), (bottom - top, right - left))
+                arrays[held_lakes.ARRAY] = placed
+            else:
+                arrays[held_lakes.ARRAY] = lakes
         if source.get("rebuild_snapshot"):
             arrays["cartovox_rebuild"] = np.array(json.dumps(source["rebuild_snapshot"]))
             if reproduction is not None:
@@ -4662,6 +4699,7 @@ def prepare_generation(data: bytes, filename: str = "",
                 "plan": rebuild_plan(resolved),
                 "height_evidence": evidence,
                 "level_sea": level_sea(output_cleaned, land, output_kind),
+                "lakes_carried": held_lakes.count(lakes),
                 "height_answers": interview.get("settings") or {},
                 "source": {"filename": str(filename or ""), "shape": source["shape"],
                            "frame": source.get("frame"),

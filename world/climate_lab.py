@@ -31,6 +31,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 
+from .hover_reading import world_shape
 from .ui_text import Figure, Joined, Text, messages
 from .climate_explain import (UPWIND_REACH_KM, _read_fields, _zonal_mean,
                               cached_model, explain_cell, residual_field,
@@ -141,9 +142,7 @@ def profiles(world_dir: str, latitude: float,
                 slope = np.polyfit(anomaly_h, anomaly_t, 1)[0]
                 by_height["measured_lapse_c_per_km"] = round(
                     float(-slope * 1000.0), 3)
-                by_height["lapse_method"] = (
-                    "Fitted on within-row anomalies, so the latitude "
-                    "gradient across the band does not enter the slope.")
+                by_height["lapse_method"] = _lapse_method(world_dir)
 
     from .config import load_saved_config
     from .manifest import read_json
@@ -158,10 +157,50 @@ def profiles(world_dir: str, latitude: float,
         "longitude_deg": round(_lon_of(column, width), 3),
         "along_latitude": along,
         "by_elevation": by_height,
-        "note": ("The latitude slice is this place among its peers; the "
-                 "elevation slice is the same band sorted by height, so the "
-                 "lapse rate shows as a slope rather than a claim."),
+        "note": _profile_note(world_dir),
     }
+
+
+def _profile_note(world_dir: str) -> Text:
+    shape = world_shape(world_dir)
+    if shape == "disc":
+        return Text("The ring at this distance from the hub is this place among "
+                    "its peers; the elevation slice is the same band sorted by "
+                    "height, so the lapse rate shows as a slope rather than a claim.")
+    if shape == "flat":
+        return Text("The slice across this band of the sheet is this place among "
+                    "its peers; the elevation slice is the same band sorted by "
+                    "height, so the lapse rate shows as a slope rather than a claim.")
+    return Text("The latitude slice is this place among its peers; the "
+                "elevation slice is the same band sorted by height, so the "
+                "lapse rate shows as a slope rather than a claim.")
+
+
+def _lapse_method(world_dir: str) -> Text:
+    shape = world_shape(world_dir)
+    if shape == "disc":
+        return Text("Fitted on within-row anomalies, so the change from hub to "
+                    "rim across the band does not enter the slope.")
+    if shape == "flat":
+        return Text("Fitted on within-row anomalies, so the change across the "
+                    "sheet's bands does not enter the slope.")
+    return Text("Fitted on within-row anomalies, so the latitude "
+                "gradient across the band does not enter the slope.")
+
+
+def _residual_summary(world_dir: str, count: int, sigma: Any) -> Text:
+    shape = world_shape(world_dir)
+    if shape == "disc":
+        return Text("{count} cells sit more than {sigma} standard deviations "
+                    "from what distance from the hub, terrain and fetch predict.",
+                    count=count, sigma=sigma)
+    if shape == "flat":
+        return Text("{count} cells sit more than {sigma} standard deviations "
+                    "from what this band of the sheet, terrain and fetch predict.",
+                    count=count, sigma=sigma)
+    return Text("{count} cells sit more than {sigma} standard deviations "
+                "from what latitude, terrain and fetch predict.",
+                count=count, sigma=sigma)
 
 
 # ---------------------------------------------------------------------------
@@ -578,9 +617,7 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
         found = _locations_from(mask, values, shape, unit)
         add(f"climate.unexplained_{key}", title,
             "note" if found["count"] else "pass",
-            Text("{count} cells sit more than {sigma} standard deviations "
-                 "from what latitude, terrain and fetch predict.",
-                 count=found["count"], sigma=sigma_text)
+            _residual_summary(world_dir, found["count"], sigma_text)
             if found["count"] else calm,
             found,
             Text("Not a fault. These are the places worth looking at, because "

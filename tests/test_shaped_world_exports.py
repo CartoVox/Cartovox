@@ -235,3 +235,47 @@ def test_an_engine_pack_of_a_disc_has_no_ground_past_the_rim(built, monkeypatch)
     assert ground.scope == "disc" and ground.land.any() and not ground.land[past].any()
     assert (ground.elevation[past] == ground.elevation.min()).all() and ground.elevation.max() == 800.0
     assert ground.frame["projection"] == "disc_plane" and "3,000 km across" in " ".join(ground.detail_notes)
+
+
+def test_an_engine_pack_of_a_two_sided_disc_holds_both_faces(built, monkeypatch, tmp_path):
+    """The World map's pack of a two-sided disc held only its front. It holds
+    a folder for each face, whichever of the two is open, on one scale."""
+    import world.region_generation as rg
+    import zipfile
+    from studio_routes.region_world_reads import get_region_engine_pack
+    from studio_routes.world_exports import get_engine_pack
+    from world import region_views as rv
+    disc = _disc("two")
+    folder = built(disc)
+    from world.region_maps import plan_level
+    fields = rg.level_fields
+
+    def with_land(world_dir, rid, *args, **kwargs):
+        out = fields(world_dir, rid, *args, **kwargs)
+        # The back's highest ground is half the front's.
+        z = np.where(out["elevation"] == 800.0, 400.0, out["elevation"]) if rid == disc["back_region"] else out["elevation"]
+        return {"elevation": z, "land": z > 0.0}
+
+    monkeypatch.setattr(rg, "level_fields", with_land)
+    monkeypatch.setattr(dw, "disc_for_region", lambda _dir, rid: dict(
+        disc, face={disc["region"]: "front", disc["back_region"]: "back"}[rid]))
+    monkeypatch.setattr(rv, "HEIGHTMAP_MAX_CELLS", SIDE)
+    steps = [SimpleNamespace(**vars(step), kind="simulated") for step in plan_level()["steps"]]
+    monkeypatch.setattr(rv, "_plan", lambda *_a: ({"steps": steps, "spec": {"name": "Rim"}}, {}))
+
+    asked = {"engine": ["godot"], "size": ["1024"]}
+    replies = [get_engine_pack("w", folder, asked, {}), get_region_engine_pack(
+        "w", folder, {**asked, "region": [disc["back_region"]], "level": ["standard"]}, {})]
+    for reply in replies:
+        archive, name = zipfile.ZipFile(reply.path), reply.download_name
+        names = archive.namelist()
+        assert name == "rim_godot_terrain_1024.zip"
+        assert {n.split("/")[0] for n in names} == {"README.md", "front", "back"}
+        top = archive.read("README.md").decode()
+        assert "`front/`" in top and "`back/`" in top and "standing on it" in top
+        packs = {face: json.loads(archive.read(f"{face}/terrain.json")) for face in ("front", "back")}
+        for face, facts in packs.items():
+            assert facts["face"] == face
+            assert f"the {face} of a two-sided disc" in archive.read(f"{face}/README.md").decode()
+        # One height scale: the same grey is the same height on either face.
+        assert [packs[f][k] for f in ("front", "back") for k in ("low_m", "high_m")] == [-3000.0, 800.0] * 2

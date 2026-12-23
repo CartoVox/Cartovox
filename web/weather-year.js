@@ -157,12 +157,23 @@
     }
 
     /* The polar vortex line of one step: each hemisphere with a winter
-       vortex, its strength and state. */
-    function vortexLine(row) {
+       vortex, its strength and state. A disc has a hub vortex; a flat
+       sheet has a winter vortex. Neither has a pole. */
+    function vortexLine(row, shape = 'globe') {
       if (!row) return '';
       const state = value => known({
         strong: t('strong'), weak: t('weak'), reversed: t('reversed'), none: t('none'),
       }, value);
+      if (shape === 'disc' || shape === 'flat') {
+        const parts = ['north', 'south']
+          .filter(key => row[key] && row[key].state !== 'none')
+          .map(key => t('{strength} m/s, {state}', {
+            strength: row[key].strength_ms, state: state(row[key].state) }));
+        if (!parts.length) return '';
+        return shape === 'disc'
+          ? t('Hub vortex: {parts}', { parts: parts.join(' · ') })
+          : t('Winter vortex: {parts}', { parts: parts.join(' · ') });
+      }
       const parts = [['north', t('north')], ['south', t('south')]]
         .filter(([key]) => row[key] && row[key].state !== 'none')
         .map(([key, word]) => t('{hemisphere} {strength} m/s, {state}', {
@@ -1369,6 +1380,13 @@
         host.innerHTML = parts.join(' · ');
       }
 
+      function yearShape() {
+        const disc = state.activeWorldData?.region_world?.disc;
+        if (disc && Number(disc.globe_radius_km) > 0) return 'disc';
+        if (year.index?.sheet_km || state.activeWorldData?.flat_world) return 'flat';
+        return 'globe';
+      }
+
       function renderLog() {
         const host = node('weather-year-log');
         if (!host) return;
@@ -1376,6 +1394,7 @@
         const active = currentEvents();
         const cyclones = active.filter(event => event.kind === 'cyclone');
         const fronts = active.filter(event => event.kind === 'frontal');
+        const shape = yearShape();
         const rows = cyclones.slice(0, 24).map(event => {
           const landfalls = (event.landfalls || []).length;
           const tide = landfalls && event.landfalls[0].tide_range_m
@@ -1399,8 +1418,14 @@
             + `<span class="side-note">${escapeHtml(line)}</span></li>`;
         });
         if (fronts.length) {
-          const crossing = fronts.length === 1 ? t('1 winter front crossing the mid-latitude seas')
-            : t('{count} winter fronts crossing the mid-latitude seas', { count: fronts.length });
+          const crossing = shape === 'disc'
+            ? (fronts.length === 1 ? t('1 winter front crossing the seas of the disc')
+              : t('{count} winter fronts crossing the seas of the disc', { count: fronts.length }))
+            : shape === 'flat'
+              ? (fronts.length === 1 ? t('1 winter front crossing the seas of the sheet')
+                : t('{count} winter fronts crossing the seas of the sheet', { count: fronts.length }))
+              : (fronts.length === 1 ? t('1 winter front crossing the mid-latitude seas')
+                : t('{count} winter fronts crossing the mid-latitude seas', { count: fronts.length }));
           rows.push(`<li><span class="weather-year-swatch" style="background:${escapeHtml(STORM_COLOURS.gale)}"></span>`
             + `<span class="side-note">${escapeHtml(crossing)}</span></li>`);
         }
@@ -1417,6 +1442,7 @@
         const rows = [];
         const swatch = colour => `<span class="weather-year-swatch" style="background:${escapeHtml(colour)}"></span>`;
         const spells = activeSpells(extremes, year.step);
+        const shape = yearShape();
         const heat = spells.filter(event => event.kind === 'heatwave');
         if (heat.length) {
           const hottest = heat.reduce((best, event) => (event.peak_c > best.peak_c ? event : best));
@@ -1434,11 +1460,15 @@
             + `<span class="side-note">${escapeHtml(line)}</span></li>`);
         });
         (extremes.weakenings || []).filter(event => (event.steps || []).includes(year.step)).forEach(event => {
-          const what = event.major ? t('Polar vortex breaks down (sudden warming)') : t('Polar vortex weakens');
+          const what = shape === 'disc'
+            ? (event.major ? t('Hub vortex breaks down (sudden warming)') : t('Hub vortex weakens'))
+            : shape === 'flat'
+              ? (event.major ? t('Winter vortex breaks down (sudden warming)') : t('Winter vortex weakens'))
+              : (event.major ? t('Polar vortex breaks down (sudden warming)') : t('Polar vortex weakens'));
           rows.push(`<li>${swatch(SPELL_COLOURS.cold_snap)}<span class="side-note">`
             + `${escapeHtml([eventDate(event), what].join(' · '))}</span></li>`);
         });
-        const vortex = vortexLine((extremes.vortex || [])[year.step]);
+        const vortex = vortexLine((extremes.vortex || [])[year.step], shape);
         if (vortex) rows.push(`<li><span class="side-note">${escapeHtml(vortex)}</span></li>`);
         return rows;
       }
@@ -1452,9 +1482,16 @@
         const extent = (data.ice?.extent || [])[year.step];
         if (extent && (extent.north_km2 || extent.south_km2)) {
           const million = value => measure('million-area-km2', Number(value) / 1e6, 1, { fixed: true });
-          rows.push(`<li>${swatch(ICEBERG_COLOUR)}<span class="side-note">${escapeHtml(t(
-            'Sea ice: {north} in the north, {south} in the south',
-            { north: million(extent.north_km2), south: million(extent.south_km2) }))}</span></li>`);
+          const shape = yearShape();
+          const ice = shape === 'disc'
+            ? t('Sea ice: {near} on this disc, {far} on the hidden globe past the rim',
+              { near: million(extent.north_km2), far: million(extent.south_km2) })
+            : shape === 'flat'
+              ? t('Sea ice: {north} on the north of the sheet, {south} on the south of the sheet',
+                { north: million(extent.north_km2), south: million(extent.south_km2) })
+              : t('Sea ice: {north} in the north, {south} in the south',
+                { north: million(extent.north_km2), south: million(extent.south_km2) });
+          rows.push(`<li>${swatch(ICEBERG_COLOUR)}<span class="side-note">${escapeHtml(ice)}</span></li>`);
         }
         const window = stepWindow(year.step);
         const bergs = window ? activeEvents(data.ice?.icebergs, year.step, year.index?.dates, window.yearDays) : [];

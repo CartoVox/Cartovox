@@ -219,26 +219,14 @@ class Nature:
                 self._add("lakes", f"K{index}", site.get("name"), np.flatnonzero(lakes == own))
 
     def _seas(self) -> None:
-        from worldbook import measure_water_bodies
-        sites = self.names.get("water_sites") or []
-        measured = {(row["row"], row["col"]): self._flat(row["cells"])
-                    for row in measure_water_bodies(self.grid, self.land, with_cells=True)}
-        rest = ~self.land.reshape(-1)
-        for index, site in enumerate(sites, 1):
-            cells = measured.get((site.get("row"), site.get("col"))) if isinstance(site, Mapping) else None
-            if cells is not None:
-                rest[cells] = False
-                self._add("waters", f"W{index}", site.get("name"), cells)
-        # The open water belongs to the ocean whose name lies nearest.
-        named = [(index, site) for index, site in enumerate(self.names.get("ocean_sites") or [], 1)
-                 if isinstance(site, Mapping) and site.get("name")]
-        open_water = np.flatnonzero(rest)
-        if named and open_water.size:
-            nearest = np.argmin(np.stack([
-                self._away(open_water, *self._centre(int(site["row"]) * self.grid.w + int(site["col"])))
-                for _index, site in named]), axis=0)
-            for order, (index, site) in enumerate(named):
-                self._add("oceans", f"O{index}", site["name"], open_water[nearest == order])
+        # The same water the Compendium tells of (world/named_waters.py).
+        from .named_waters import of_world
+        waters = of_world(self.dir, self.names)
+        if waters is None or waters.land.shape != self.land.shape:
+            return
+        for key, name in waters.rows:
+            kind, code = key.split(":", 1)
+            self._add(kind, code, name, waters.cells(key))
 
     def _continents(self) -> None:
         masses = self.layers["landmass_id"]
@@ -445,7 +433,7 @@ def _measures(feature: Mapping[str, Any]) -> str:
     return " · ".join([str(_km(feature.get("length_km"))), f"basin {_km2(feature.get('basin_km2'))}"])
 
 
-def told(world_dir: str, nature: Nature, ids: Sequence[str], links: Mapping[str, Mapping[str, Sequence[str]]], *,
+def told(world_dir: str, nature: Nature, ids: Sequence[str], *,
          players: bool, unknown: Sequence[str] = (), language: str = "en") -> Dict[str, Dict[str, Any]]:
     """What each page says: ``facts`` for its box, ``said`` (how the name is
     said and what it means) and ``sections`` of more facts."""
@@ -471,12 +459,6 @@ def told(world_dir: str, nature: Nature, ids: Sequence[str], links: Mapping[str,
                     facts = [{"label": _said(label, language), "value": _said(value, language)} for label, value in (
                         (Text("Length"), _km(feature.get("length_km"))),
                         (Text("Basin"), _km2(feature.get("basin_km2"))))]
-            # The dossier names the sea its delta fans into by the nearest name,
-            # which can be another water than the one the river runs into.
-            reached = {other for kind in ("waters", "oceans") for other in (links.get(key) or {}).get(kind, ())}
-            passed_over = set(LISTED_FACTS) | ({"Delta"} if any(
-                row.get("kind") in ("waters", "oceans") and row.get("id") not in reached
-                for row in dossier.get("related") or []) else set())
             spoken = dossier.get("pronunciation") or {}
             if spoken.get("say"):
                 said = str(spoken["say"]) + (f" — “{spoken['gloss']}”" if spoken.get("gloss") else "")
@@ -488,7 +470,7 @@ def told(world_dir: str, nature: Nature, ids: Sequence[str], links: Mapping[str,
                 rows = [{"label": _fact_value(fact, "label", language), "value": _fact_value(fact, "value", language)}
                         for fact in section.get("facts") or []
                         if fact.get("value") not in (None, "") and fact.get("status") not in AUTHORS_ONLY
-                        and _label(fact) not in passed_over
+                        and _label(fact) not in LISTED_FACTS
                         and not (players and (partly or _label(fact) not in PLAYER_FACTS
                                               or not safe(f"{fact.get('label')} {fact.get('value')}")))]
                 if own:

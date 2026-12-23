@@ -1153,6 +1153,8 @@ def readme(facts: Mapping[str, Any], notes: Sequence[str] = ()) -> str:
         f"{facts['cell_mm']:g} mm on the print. Detail finer than a cell is read between cells and adds no relief.",
     ]
     lines += [f"- {note}" for note in notes]
+    if facts["scope"] == "disc":
+        lines.append("- Past the disc's rim the print is a flat plate.")
     lines += [
         "",
         "## Printing",

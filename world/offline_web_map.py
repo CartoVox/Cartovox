@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 import io
 import json
 import os
@@ -110,7 +110,7 @@ def _places(world_dir, campaign, *, ids=False):
     those of its region alone, each with where it stands on the region's
     sheet (``at``, fractions from its north-west corner). ``ids`` adds what
     each is (``id``: its Compendium entry's, a town's ``cities:`` one for
-    players), which no page carries."""
+    players) and the vault ``folder`` its page is in, which no page carries."""
     home = home_map(world_dir)
     if campaign is None:
         from .gazetteer import build_gazetteer_index
@@ -127,6 +127,8 @@ def _places(world_dir, campaign, *, ids=False):
                 if note.is_relative_to(root) and note.suffix.lower() == ".md" and note.is_file():
                     with note.open(encoding="utf-8", errors="replace") as stream:
                         place["description"] = stream.read(2400)
+                    if ids:
+                        place["folder"] = note.parent.relative_to(Path(world_dir).resolve()).as_posix()
             if home is not None and row.get("lat") is not None:
                 place["at"] = _at(home, row)
             if ids:
@@ -276,7 +278,10 @@ def tile_files(world_dir, layers, top, fog, radius, suffix, watch=None):
         pending = deque()
 
         def next_place():
-            rows, seconds = pending.popleft().result()
+            future = pending.popleft()
+            while watch is not None and not wait([future], timeout=1).done:
+                watch.waiting()
+            rows, seconds = future.result()
             if watch is not None:
                 watch.place(seconds, workers)
             return rows

@@ -1001,6 +1001,7 @@ def test_the_scan_sees_cut_text_and_spares_whole_text(atlas_page):
         <button id="probe-wraps" style="width:80px">Printable terrain or globe</button>
         <p aria-live="polite"><button id="probe-live">Saving…</button></p>
         <select id="probe-select" style="width:70px"><option>As the climate grows them</option></select>
+        <select id="probe-select-wraps" style="width:90px;white-space:normal;height:auto;overflow-wrap:anywhere"><option>As the climate grows them</option></select>
         <div style="width:90px;overflow:hidden"><select id="probe-select-cut" style="width:200px"><option>Physical relief</option></select></div>
         <p id="probe-clamp" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;width:120px">One great continent, ancient and eroded, with a vast arid interior and a ring of wet coasts</p>
         <button id="probe-hidden-text" style="width:20px;overflow:hidden;text-indent:-999px">Why this route</button>`;
@@ -1014,7 +1015,7 @@ def test_the_scan_sees_cut_text_and_spares_whole_text(atlas_page):
     assert any(problem.startswith("shows") for problem in found["#probe-select"])
     assert any(problem.startswith("cut by") for problem in found["#probe-select-cut"])
     assert "line clamp" in found["#probe-clamp"]
-    for whole in ("#probe-whole", "#probe-wraps", "#probe-live", "#probe-hidden-text"):
+    for whole in ("#probe-whole", "#probe-wraps", "#probe-select-wraps", "#probe-live", "#probe-hidden-text"):
         assert whole not in found, (whole, found.get(whole))
     page.evaluate("document.getElementById('clip-probe').remove()")
 

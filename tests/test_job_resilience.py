@@ -98,6 +98,25 @@ def test_a_finished_upgrade_card_keeps_the_name_review_for_the_finish_screen():
     assert 'resolution_upgrade' not in card['outputs']
 
 
+def test_a_finished_version_update_card_keeps_the_report_the_finish_needs():
+    """A reloaded version-update finish reads the report for Review."""
+    job = jobs.new_job('world_a', 1, 'balanced', 'start', 'done', kind='version_update')
+    job.update(status='completed', outputs={'version_update': {
+        'from_label': 'Delta V4', 'to_label': 'Delta V6',
+        'kept': {'world_id': 'world_kept', 'name': 'Kept'},
+        'report': {'names': {'yours': 2, 'kept': 1, 'waiting': 0},
+                   'entries_waiting': 0, 'capitals_waiting': 1,
+                   'land_kept_pct': 99.0},
+        'summary': '1 waiting for review',
+    }})
+    card = jobs.job_card('world_a', job)
+    report = card['outputs']['version_update']['report']
+    assert report['names']['waiting'] == 0
+    assert report['entries_waiting'] == 0
+    assert report['capitals_waiting'] == 1
+    assert 'kept' not in card['outputs']['version_update']
+
+
 def test_a_disc_maps_job_card_says_it_is_the_disc():
     # The dock reads the subject: "Disc map ready", and no pointer to the
     # Tools' closer maps a disc world puts away.

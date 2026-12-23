@@ -74,6 +74,26 @@ class Text(str):
         return {"key": self.key, "values": {name: message(value) for name, value in self.values.items()}}
 
 
+def disc_hub_text(distance: Any, bearing: Any, face: Optional[str] = None) -> Text:
+    """A place on a disc: km from the hub and a bearing."""
+    values = dict(distance=distance, bearing=bearing)
+    if face == "back":
+        return Text("{distance} km from the hub on the back, bearing {bearing}°", **values)
+    return Text("{distance} km from the hub, bearing {bearing}°", **values)
+
+
+def sheet_middle_text(east_km: float, north_km: float, east: Any, north: Any) -> Text:
+    """A place on a flat sheet: km east or west and north or south of the middle."""
+    values = dict(east=east, north=north)
+    if float(east_km) >= 0:
+        return (Text("{east} km east and {north} km north of the middle", **values)
+                if float(north_km) >= 0 else
+                Text("{east} km east and {north} km south of the middle", **values))
+    return (Text("{east} km west and {north} km north of the middle", **values)
+            if float(north_km) >= 0 else
+            Text("{east} km west and {north} km south of the middle", **values))
+
+
 class Joined(str):
     """Several pieces said in turn: ``separator.join``, each piece translated."""
 
