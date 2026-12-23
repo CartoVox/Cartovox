@@ -152,6 +152,23 @@
         keywords: 'nations kingdoms borders civilization civilisation',
         needsWorld: true,
         run: () => { win.AtlasEditorBridge?.realms?.reveal(); win.AtlasEditorBridge?.realms?.clear(); } },
+      /* A rename or a rewritten field saved from the map or a page is taken
+         back in the Lore editor, which nobody would look for by that name. */
+      { id: 'act:undo-canon', group: 'Action', label: 'Undo canon edit',
+        hint: uiText('Lore editor'),
+        aliases: ['undo', 'undo rename', 'undo last edit', 'undo a change', 'take back an edit', uiText('Undo')],
+        needsWorld: true,
+        run: async () => {
+          await go('dossier');
+          after(() => {
+            const editor = doc.getElementById('lore-editor'), undo = doc.getElementById('le-undo');
+            if (!editor || !undo) return;
+            editor.open = true;
+            undo.scrollIntoView({ block: 'center' });
+            if (undo.disabled) editor.querySelector('summary')?.focus();
+            else { undo.focus(); undo.click(); }
+          }, 80);
+        } },
       /* Roads on a saved world: the Sculptor's Road tool draws one, and
          Realms & settlements switches the generated ones and the sea
          lanes back on for a world built without them. */
@@ -440,7 +457,9 @@
         id: `pref:${section}.${field}=${value}`, group: 'Settings', label,
         tip: uiText('Set {setting} to {option} on this computer.', {setting: uiText(legend), option: uiText(caption)}),
         hint: current ? uiText('In use') : uiText('App settings'),
-        keywords: `${legend} ${caption} preference app settings ${field === 'focus' ? value.split('+').map(id => FOCUS_WORDS[id] || '').join(' ') : ''}`,
+        keywords: `${legend} ${caption} preference app settings ${field === 'focus' ? value.split('+').map(id => FOCUS_WORDS[id] || '').join(' ')
+          : field === 'theme' && /dark/.test(value) ? 'dark mode night'
+            : field === 'theme' && /light/.test(value) ? 'light mode day' : ''}`,
         run: () => {
           if (current) return;
           settings.set({ [section]: { [field]: value } });
@@ -489,7 +508,7 @@
         id: `export:${control.id}`, group: 'Export', label: title,
         tip: context.purposeOf?.(control) || context.purposeOf?.(control.closest('.export-item')),
         hint: [uiText('World · Map'), uiText('Export'), formats].filter(Boolean).join(' · '),
-        keywords: `export download save ${formats.replace(/·/g, ' ')}`,
+        keywords: `export download save picture image map ${formats.replace(/·/g, ' ')}`,
         aliases: [`${title} ${formats.replace(/·/g, ' ')}`, ...(context.aliases?.(`export:${control.id}`) || [])],
         needsWorld: true,
         ...(onlyByName ? { onlyByName } : {}),

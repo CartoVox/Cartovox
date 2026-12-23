@@ -83,3 +83,24 @@ def test_a_failed_read_says_why_and_offers_to_read_again(atlas_page):
     # The refused read's own console line is the failure this test made.
     atlas_page.failures.console_errors[:] = [message for message in atlas_page.failures.console_errors
                                              if 'status of 500' not in message]
+
+
+def test_what_was_written_and_not_saved_is_still_there_after_a_reload(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'chronicle')
+    page.locator('#chronicle-context-edit').click()
+    page.locator('#chronicle-edit-focus-event').click()
+    page.locator('#chronicle-event-title').fill('A bridge burns')
+    page.locator('#chronicle-event-description').fill('At night.')
+    page.locator('#chronicle-edit-focus-era').click()
+    page.locator('#chronicle-era-title').fill('The first fires')
+
+    atlas_page.reload()
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'chronicle')
+    page.get_by_role('button', name='Continue editing', exact=True).click()
+    expect(page.locator('#chronicle-event-title')).to_have_value('A bridge burns')
+    expect(page.locator('#chronicle-event-description')).to_have_value('At night.')
+    page.locator('#chronicle-edit-focus-era').click()
+    expect(page.locator('#chronicle-era-title')).to_have_value('The first fires')

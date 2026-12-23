@@ -154,6 +154,10 @@ def test_world_facts_open_from_the_compendium(atlas_page):
     expect(page.locator('#world-reference-facts')).to_be_in_viewport()
     expect(page.locator('#tab-dossier.active')).to_be_visible()
     expect(page.locator('#world-facts-panel')).to_be_hidden()
+    # On the page, not on a dark map panel: a light theme reads in its own ink.
+    page.evaluate("atlasAppSettings.set({appearance: {theme: 'atlas-light'}})")
+    ink = page.locator('#dossier-content').evaluate("node => getComputedStyle(node).color")
+    expect(facts.get_by_role('tab', selected=True)).to_have_css('color', ink)
     facts.get_by_role('tab', name='Peoples').click()
     realms = facts.locator('[data-facts-table="realms"]')
     expect(realms.locator('tbody tr').first.locator('td').first).to_have_text('Westreach')

@@ -166,3 +166,81 @@ def test_map_edit_all_fields_fits_all_six_languages(atlas_page, code):
     assert editor.evaluate("""element => [...element.querySelectorAll('summary, h2, button, textarea, label')]
         .filter(node => node.getClientRects().length).every(node => node.scrollWidth <= node.clientWidth + 2)""")
     editor.locator('[data-close]').click()
+
+
+@pytest.mark.viewports('laptop', reason='Escape reads the same at every size')
+def test_escape_asks_before_typed_fields_are_lost(atlas_page):
+    page = atlas_page.page
+    town = article(atlas_page, {"id": "cities:C1", "name": "Westhaven"})
+    opener = town.locator('header [data-dossier-edit]').first
+    editor, question = page.locator('.dossier-editor'), page.locator('#text-input-modal')
+    # Nothing typed: Escape closes at once.
+    opener.click()
+    expect(editor.locator('[type=submit]')).to_be_enabled()
+    page.keyboard.press('Escape')
+    expect(editor).to_have_count(0)
+    opener.click()
+    notes = group(editor, 'market').get_by_label('Notes', exact=True).last
+    notes.fill('Salt fair at midsummer')
+    for _ in range(2):
+        page.keyboard.press('Escape')
+        expect(question).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(question).to_be_hidden()
+        expect(notes).to_have_value('Salt fair at midsummer')
+        expect(notes).to_be_focused()
+    page.keyboard.press('Escape')
+    question.locator('#text-input-submit').click()
+    expect(editor).to_have_count(0)
+
+
+@pytest.mark.viewports('laptop', reason='Escape reads the same at every size')
+def test_escape_asks_before_a_new_species_is_lost(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.wait_for_function('Boolean(globalThis.AtlasAuthorSpecies)')
+    page.evaluate("""() => { AtlasAuthorSpecies.create({document, request: (...args) => fetch(...args),
+        worldId: () => state.activeWorldId, escapeHtml: String, onApply() {}}).open('rules'); }""")
+    panel, question = page.locator('#wildlife-editor'), page.locator('#text-input-modal')
+    mode = panel.locator('[name=mode]')
+    expect(mode).to_be_enabled()
+    mode.focus()
+    page.keyboard.press('ArrowRight')
+    page.keyboard.press('Escape')
+    expect(question).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(panel).to_be_visible()
+    page.keyboard.press('Escape')
+    question.locator('#text-input-submit').click()
+    expect(panel).to_be_hidden()
+
+
+@pytest.mark.viewports('laptop', reason='the place card beside the map')
+def test_a_rename_from_the_place_card_shows_on_it_at_once(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    entry = page.evaluate("""async () => (await (await fetch('/api/worlds/' + state.activeWorldId
+        + '/gazetteer')).json()).entries.find(row => row.id === 'cities:C1')""")
+    page.evaluate("([lat, lon, name]) => inspectMapCell(lat, lon, {selectionLabel: name})",
+                  [entry['lat'], entry['lon'], entry['name']])
+    card = page.locator('#cell-inspector')
+    button = card.get_by_role('button', name='Edit all fields', exact=True)
+    button.focus()
+    page.keyboard.press('Enter')
+    editor = page.locator('.dossier-editor')
+    group(editor, 'identity').get_by_label('Name', exact=True).fill('Rosehaven')
+    save(editor)
+    expect(card.locator('.cell-map-selection')).to_contain_text('Rosehaven', timeout=20000)
+    expect(card).not_to_contain_text(entry['name'])
+    expect(button).to_be_focused()
+    expect(page.locator('body')).to_contain_text('Undo canon edit takes it back.')
+    # "undo" in Ask or do anything takes the rename back, and stays on Redo.
+    page.keyboard.press('ControlOrMeta+k')
+    page.locator('.cmdk-input').fill('undo')
+    expect(page.locator('.cmdk-row').first).to_contain_text('Undo canon edit')
+    page.keyboard.press('Enter')
+    expect(page.locator('#lore-editor-status')).to_contain_text('undid', timeout=20000)
+    expect(page.locator('#le-redo')).to_be_focused()
+    names = page.evaluate("""async () => (await (await fetch('/api/worlds/' + state.activeWorldId
+        + '/gazetteer')).json()).entries.map(row => row.name)""")
+    assert entry['name'] in names and 'Rosehaven' not in names

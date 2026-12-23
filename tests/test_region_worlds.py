@@ -498,6 +498,12 @@ def test_a_region_world_is_chosen_built_and_opened(small_world, monkeypatch):
     assert towns and all(sheet.holds(row["lon"], row["lat"]) for row in towns)
     assert {f"regionplaces:{row['id']}" for row in region_share.own_places(str(world))} >= {
         row["link_id"] for row in towns if row["tier"] != "village"}
+    # A campaign on the frontier starts off the sheet's edge where it can.
+    from world.campaign_starters import REGION_EDGE, _World
+    inside = rw.window_test(str(world), margin=REGION_EDGE)
+    start = _World(str(world)).frontier()
+    assert start["id"] in {row["id"] for row in towns}
+    assert inside(start["lat"], start["lon"]) or not any(inside(row["lat"], row["lon"]) for row in towns)
     drawn = sheet.picture("relief", 512, sheet.marks())
     assert drawn.size == sheet.size(512)
     size = offline_web_map.estimate(str(world))

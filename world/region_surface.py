@@ -66,7 +66,14 @@ from .region_steps import LevelCrop
 #: region-surface-5: a procedural step's classes are read by the climate
 #: between the simulated cells as well as their weights (_climate_cost), so
 #: an edge follows the climate's line, as a sharpened window's biomes do.
-ALGORITHM = "region-surface-5"
+#: region-surface-6: a region map's rain-fed bogs follow the lie of the
+#: ground between the world's cells (:func:`peat_ground`), and its canopy
+#: ends where no month is warm enough for a tree (continent_surface.TREELESS_C).
+ALGORITHM = "region-surface-6"
+#: The same rules as a continent's finer detail reads them
+#: (world/continent_detail.py), which is not a region map: its bogs are read
+#: as they were.
+CONTINENT_ALGORITHM = "region-surface-5"
 
 #: The step above's ground a finer step's surface reads at each of its cells
 #: (where no tile of the step stores a cell, and the folded deserts' aridity).
@@ -109,6 +116,19 @@ TIDAL_MAX_M = 12.0
 #: edges follow the land rather than arcs between the world's cells
 #: (docs/scientific-evidence/view-quality-2026-10-30).
 GRADE_TEXTURE = 0.6
+#: How unevenly the ground holds its rain, as :func:`peat_ground` draws it:
+#: patches this many of the world's cells across and their share of the
+#: whole, the spread of the rain a patch keeps and of the grade it stays wet
+#: on (natural logarithms) and of its summer's warmth (°C: a sheltered hollow
+#: beside an open rise), and how much less the common ground keeps, so the
+#: country's share of bog stays the world's while its edges break up.
+PEAT_PATCHES = ((0.5, 0.7), (0.4, 0.3), (0.3, 0.12), (0.2, 0.05))
+PEAT_WETNESS = 0.2
+PEAT_GRADE = 0.5
+PEAT_WARMTH_C = 0.6
+PEAT_COMMON = 0.15
+#: The spread of the patches' sum above, so the two numbers are its own.
+_PEAT_SPREAD = 0.314
 #: Surface fields that read this off the land (the rest read zero).
 OFF_LAND = {"bio_realm": -1, "farming_origin": -1}
 
@@ -153,6 +173,10 @@ def tasks(world_dir: str, rid: str, level: str, steps: Sequence, k: int,
     from . import continent_generation as cg
     from . import region_generation as rg
     sf = steps[k]
+    # A region map's own (a continent's finer detail gives its layout).
+    region = layout is None or isinstance(layout, rg.RegionLayout)
+    grid = inputs["grid"]
+    peat = {"world_cell_km": float(np.pi * grid.radius_km / grid.h), "seed": int(seed)}
     if k == 0:
         out = cg._tasks(world_dir, 0, sf, {**inputs, "seed": seed}, scales or {}, "surface",
                         tiles,
@@ -167,6 +191,7 @@ def tasks(world_dir: str, rid: str, level: str, steps: Sequence, k: int,
             task["tile_cells"] = list(sf.tile_cells)
             # Its rules are among what it reads: a change classifies it again.
             task["algorithm"] = ALGORITHM
+            task["peat"] = peat
         return out
     from . import region_steps as rs
     above = steps[k - 1]
@@ -192,7 +217,8 @@ def tasks(world_dir: str, rid: str, level: str, steps: Sequence, k: int,
         out.append({
             "mode": "surface", "kind": sf.kind, "tile": dict(tile), "frame": rg._frame_task(sf),
             # Its rules are among what it reads: a change classifies it again.
-            "algorithm": ALGORITHM,
+            "algorithm": ALGORITHM if region else CONTINENT_ALGORITHM,
+            **({"peat": peat} if region else {}),
             "factor": f, "reach_km": sf.reach_km,
             "parent": {"offset": offset, "names": names, "tiles": under},
             "crop": rg._crop_for_bounds(sf.frame, b, inputs["grid"], world),
@@ -345,6 +371,30 @@ def _lattice_noise(rows: np.ndarray, cols: np.ndarray, spacing: float, seed: int
     top = corner(y0, x0) * (1.0 - tx) + corner(y0, x0 + 1) * tx
     bottom = corner(y0 + 1, x0) * (1.0 - tx) + corner(y0 + 1, x0 + 1) * tx
     return top * (1.0 - ty) + bottom * ty
+
+
+def peat_ground(window, peat: Mapping[str, Any]) -> tuple:
+    """How much of its rain each cell of a region map's ground keeps and
+    how steep it may be and still stay wet, as factors on what the bog rule
+    reads, and how much warmer its warmest month is, °C
+    (``biomes.wetland_classes``).
+
+    A bog grows where the rain is a half more than the air takes, the
+    ground is flatter than a set grade and a month reaches 5 °C. All three
+    were read smoothly between the world's cells, fifty kilometres apart,
+    and a smooth field cut at a line follows the cells it was read from:
+    West Jutland's bog was a brown rectangle.
+    Real ground sheds and gathers its rain in patches, wet hollows beside
+    drained rises, so a bog starts in the hollows before the line and gives
+    out on the rises past it. The patches are the plane's own, so every tile
+    and every step reads the same ones."""
+    cell_km = float(peat["world_cell_km"])
+    seed = zlib.crc32(b"peat") ^ (int(peat["seed"]) & 0xFFFFFFFF)
+    patches = sum(share * _lattice_noise(-np.asarray(window.y_km), np.asarray(window.x_km),
+                                         cells * cell_km, seed + 7919 * k)
+                  for k, (share, cells) in enumerate(PEAT_PATCHES)) / _PEAT_SPREAD
+    return (np.exp(PEAT_WETNESS * patches - PEAT_COMMON),
+            np.exp(PEAT_GRADE * patches - PEAT_COMMON), PEAT_WARMTH_C * patches)
 
 
 def _wander(rows: np.ndarray, cols: np.ndarray, ratio: int, seed: int) -> np.ndarray:

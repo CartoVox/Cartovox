@@ -242,6 +242,7 @@
         return root.CartoVoxClose.idle(() => save.disabled);
       });
       if (stop) dialog.addEventListener('close', stop, {once: true});
+      root.CartoVoxClose?.guard(dialog, () => !save.disabled && changes().length);
       form.onsubmit = async event => {
         event.preventDefault();
         if (save.disabled) return;

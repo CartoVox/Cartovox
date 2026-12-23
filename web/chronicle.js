@@ -481,6 +481,71 @@ function renderDrafts() {
   el.contextTabs.edit?.setAttribute('aria-label', text ? t('Edit · unsaved changes') : t('Edit'));
   if (el.draftText) el.draftText.textContent = text;
   el.draftNote?.classList?.toggle('hidden', !text);
+  keepDrafts();
+}
+
+/* What is written in the editor and not saved is kept on this device, by
+   world and history, so closing CartoVox or opening another world does not
+   take it; the Chronicle opens on it again. */
+const UNSAVED = 'cartovox:chronicle-unsaved';
+function unsavedDrafts() {
+  try { return JSON.parse(globalThis.localStorage?.getItem(UNSAVED) || '{}') || {}; } catch { return {}; }
+}
+function draftKey() {
+  const data = state.historicalMapData;
+  return data && data.worldId === state.activeWorldId ? `${data.worldId} ${data.branch_id || 'canon'}` : '';
+}
+function keepDrafts() {
+  const key = draftKey();
+  if (!key) return;
+  const el = chronicleElements();
+  const kept = unsavedDrafts(), before = JSON.stringify(kept);
+  const row = {
+    event: state.chronicleEventDirty ? writtenEvent() : undefined,
+    editing: state.historicalEditingEventId, event_era: state.historicalEditingEraId,
+    era: state.chronicleEraDraftId ? {id: state.chronicleEraDraftId, title: el.eraTitle.value, year: el.eraYear.value,
+      start: el.eraStart?.value, end: el.eraEnd?.value, summary: el.eraSummary.value} : undefined,
+  };
+  if (row.event || row.era) kept[key] = row; else delete kept[key];
+  if (JSON.stringify(kept) === before) return;
+  try { localStorage.setItem(UNSAVED, JSON.stringify(kept)); } catch { /* full or blocked: kept for this session */ }
+}
+function restoreDrafts(row) {
+  const eras = state.historicalMapData?.eras || [];
+  if (row?.era && eras.some(era => era.id === row.era.id)) {
+    const el = chronicleElements();
+    state.chronicleEraDraftId = row.era.id;
+    renderChronicle();
+    for (const [box, value] of [[el.eraTitle, row.era.title], [el.eraYear, row.era.year], [el.eraStart, row.era.start],
+      [el.eraEnd, row.era.end], [el.eraSummary, row.era.summary]]) if (box) box.value = value || '';
+  }
+  if (row?.event) {
+    editChronicleEvent({...row.event, id: row.editing}, eras.find(era => era.id === row.event_era));
+    // Deleted elsewhere since: what was written is a new event.
+    if (!editingEvent()) state.historicalEditingEventId = null;
+    markEventDraft();
+    renderEventHeading();
+  } else renderDrafts();
+}
+
+/* The event as the form reads now. */
+function writtenEvent() {
+  const el = chronicleElements();
+  const geometryType = el.eventGeometry.value;
+  const coordinates = !state.historicalDrawPoints.length ? [] : geometryType === 'point'
+    ? state.historicalDrawPoints[0] : state.historicalDrawPoints;
+  return {
+    type: el.eventType.value, title: el.eventTitle.value,
+    description: el.eventDescription.value,
+    participants: el.eventParticipants.value.split(',').map(value => value.trim()).filter(Boolean),
+    geometry: { type: geometryType, coordinates },
+    persistent: el.eventPersistent.checked,
+    year: yearInput(el.eventYear), end_year: yearInput(el.eventEnd),
+    day_of_year: el.eventDay?.value.trim() ? Number(el.eventDay.value) : null,
+    ends: String(el.eventEnds?.value || '').split(',').map(value => value.trim()).filter(Boolean),
+    renames: String(el.eventRenames?.value || '').split(',').map(value => value.trim()).filter(Boolean),
+    state_changes: readStateChanges(),
+  };
 }
 
 /* The event editor's heading and what it says about the event's source. */
@@ -718,7 +783,9 @@ async function loadHistoricalMap(options = {}) {
       state.historicalMapData = result;
       const activeIndex = result.eras.findIndex(row => row.id === result.active_era_id);
       state.historicalEraIndex = activeIndex >= 0 ? activeIndex : Math.max(0, result.eras.length - 1);
+      const unsaved = state.chronicleEventDirty || state.chronicleEraDraftId ? null : unsavedDrafts()[draftKey()];
       renderChronicle();
+      if (unsaved) restoreDrafts(unsaved);
       context.historyChanged?.();
     }
     connections?.refresh();
@@ -1790,7 +1857,7 @@ function editChronicleEvent(event, era = null) {
   if (el.eventDay) el.eventDay.value = Number.isFinite(event.day_of_year) ? String(event.day_of_year) : '';
   if (el.eventEnd) el.eventEnd.value = Number.isFinite(event.end_year) ? String(event.end_year) : '';
   if (el.eventEnds) el.eventEnds.value = (event.ends || []).join(', ');
-  if (el.eventRenames) el.eventRenames.value = (event.renames || []).map(row => `${row.from} → ${row.to}`).join(', ');
+  if (el.eventRenames) el.eventRenames.value = (event.renames || []).map(row => (row.from ? `${row.from} → ${row.to}` : row)).join(', ');
   renderStateChanges(event.state_changes || []);
   state.historicalDrawPoints = event.geometry?.type === 'point'
     ? (event.geometry.coordinates?.length ? [event.geometry.coordinates] : [])
@@ -2113,25 +2180,13 @@ function setupChronicle() {
         : t('area events need at least 3 map points.');
       return;
     }
-    const coordinates = !placed ? [] : geometryType === 'point'
-      ? state.historicalDrawPoints[0] : state.historicalDrawPoints;
     const type = el.eventType.value;
     const typeRow = state.historicalMapData.event_types.find(row => row.id === type);
     const saved = state.historicalEditingEventId || `event_${Date.now().toString(36)}`;
     const original = editingEvent()?.event;
     try {
       await historicalMapCommand({ action: 'save_event', era_id: era.id, event: {
-        id: saved,
-        type, title: el.eventTitle.value,
-        description: el.eventDescription.value,
-        participants: el.eventParticipants.value.split(',').map(value => value.trim()).filter(Boolean),
-        geometry: { type: geometryType, coordinates },
-        colour: typeRow?.colour, persistent: el.eventPersistent.checked,
-        year: yearInput(el.eventYear), end_year: yearInput(el.eventEnd),
-        day_of_year: el.eventDay?.value.trim() ? Number(el.eventDay.value) : null,
-        ends: String(el.eventEnds?.value || '').split(',').map(value => value.trim()).filter(Boolean),
-        renames: String(el.eventRenames?.value || '').split(',').map(value => value.trim()).filter(Boolean),
-        state_changes: readStateChanges(),
+        id: saved, ...writtenEvent(), colour: typeRow?.colour,
         canon_status: editedStatus(original),
         source_event_id: original?.source_event_id, author_question:original?.author_question,
         measured_evidence:original?.measured_evidence || [],
@@ -2250,9 +2305,10 @@ function setupChronicle() {
       return;
     }
     state.chronicleEraDraftId = null;
+    const branch_id = el.branch.value;
+    clearChronicleEventForm();
     try {
-      await historicalMapCommand({ action: 'activate_branch', branch_id: el.branch.value }, { region: el.image });
-      clearChronicleEventForm();
+      await historicalMapCommand({ action: 'activate_branch', branch_id }, { region: el.image });
       setChronicleStatus(t('Reading {title}.', {title: el.branch.selectedOptions[0]?.textContent || t('the chosen history')}));
     } catch (error) { setChronicleStatus(error.message, true); }
   });

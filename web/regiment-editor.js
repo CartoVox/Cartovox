@@ -62,10 +62,17 @@
 
   function create({document: doc, state, escapeHtml, save, changed: onChanged = () => {}}) {
     const node = id => doc.getElementById(id);
+    const drafts = globalThis.AtlasHelpers?.rowDrafts?.(state);
     let mounted = false;
     let raised = 0;
     const lore = () => state.activeWorldData?.lore || null;
     const status = (text, values) => { const line = node('le-regiments-status'); if (line) line.textContent = t(text, values); };
+
+    const unkept = () => { node('le-regiments-keep').disabled = false; status('Not kept yet.'); };
+    const disband = (item, gone) => {
+      item.dataset.removed = String(gone);
+      item.querySelector('[data-regiment-remove]').textContent = gone ? t('Keep it') : t('Disband');
+    };
 
     function mount() {
       if (mounted) return true;
@@ -94,15 +101,16 @@
           <p id="le-regiments-status" class="side-note" role="status"></p>
         </div>`;
       anchor.after(group);
-      const changed = () => { node('le-regiments-keep').disabled = false; status('Not kept yet.'); };
+      const changed = event => { drafts?.note(event?.target); unkept(); };
       group.addEventListener('input', changed);
       group.addEventListener('change', changed);
       group.addEventListener('click', event => {
         const remove = event.target.closest('[data-regiment-remove]');
         if (!remove) return;
         const item = remove.closest('.le-regiment');
-        item.dataset.removed = item.dataset.removed === 'true' ? 'false' : 'true';
-        remove.textContent = item.dataset.removed === 'true' ? t('Keep it') : t('Disband');
+        const gone = item.dataset.removed !== 'true';
+        disband(item, gone);
+        drafts?.put(`${item.dataset.draftRow}/removed`, gone || undefined);
         changed();
       });
       node('le-realm-select').addEventListener('change', render);
@@ -125,7 +133,7 @@
       const units = UNITS[row.kind] || UNITS.army;
       const options = places.some(place => place.id === row.station) ? places
         : [{id: row.station, name: row.station_name || row.station}, ...places];
-      return `<div class="le-regiment" data-regiment="${escapeHtml(row.id)}" data-kind="${escapeHtml(row.kind)}"
+      return `<div class="le-regiment" data-regiment="${escapeHtml(row.id)}" data-draft-row="regiment:${escapeHtml(row.id)}" data-kind="${escapeHtml(row.kind)}"
                    data-generated="${escapeHtml(row.generated_name || '')}" data-was-station="${escapeHtml(row.station || '')}"
                    data-added="${added ? 'true' : 'false'}" data-removed="false">
         <div class="le-regiment-head">
@@ -134,14 +142,14 @@
           <button type="button" class="btn btn-ghost btn-sm" data-regiment-remove data-i18n="Disband">Disband</button>
         </div>
         <label class="lore-card-name">${escapeHtml(row.kind === 'fleet' ? t('Fleet name') : t('Regiment name'))}
-          <input type="text" maxlength="120" data-regiment-name value="${escapeHtml(row.name)}" aria-label="${escapeHtml(t('Name of {name}', {name: row.name}))}"></label>
+          <input type="text" maxlength="120" data-draft="name" data-regiment-name value="${escapeHtml(row.name)}" aria-label="${escapeHtml(t('Name of {name}', {name: row.name}))}"></label>
         <label class="le-regiment-station">${escapeHtml(row.kind === 'fleet' ? t('Harbour') : t('Stationed at'))}
-          <select data-regiment-station aria-label="${escapeHtml(t('Where {name} is stationed', {name: row.name}))}">${options.map(place =>
+          <select data-draft="station" data-regiment-station aria-label="${escapeHtml(t('Where {name} is stationed', {name: row.name}))}">${options.map(place =>
             `<option value="${escapeHtml(place.id)}"${place.id === row.station ? ' selected' : ''}>${escapeHtml(place.name)}</option>`).join('')}</select></label>
         <div class="le-regiment-units">${units.map(([arm, word]) =>
-          `<label>${escapeHtml(t(word))} <input type="number" min="0" step="1" data-unit="${arm}" data-was="${arm === 'crew' && row.units?.crew == null ? '' : Number(row.units?.[arm] || 0)}"
+          `<label>${escapeHtml(t(word))} <input type="number" min="0" step="1" data-draft="${arm}" data-unit="${arm}" data-was="${arm === 'crew' && row.units?.crew == null ? '' : Number(row.units?.[arm] || 0)}"
                    value="${arm === 'crew' && row.units?.crew == null ? '' : Number(row.units?.[arm] || 0)}" placeholder="Unrecorded" aria-label="${escapeHtml(t('{arm} in {name}', {arm: t(word), name: row.name}))}" data-i18n-attrs="placeholder"></label>`).join('')}</div>
-        <label data-i18n="Notes">Notes<textarea rows="2" maxlength="2000" data-regiment-notes aria-label="${escapeHtml(t('Notes on {name}', {name: row.name}))}"
+        <label data-i18n="Notes">Notes<textarea rows="2" maxlength="2000" data-draft="notes" data-regiment-notes aria-label="${escapeHtml(t('Notes on {name}', {name: row.name}))}"
                   placeholder="Its colours, its captain, what it is known for" data-i18n-attrs="placeholder">${escapeHtml(row.notes || '')}</textarea></label>
       </div>`;
     }
@@ -170,22 +178,34 @@
       rows.innerHTML = regiments.length
         ? regiments.map(row => rowMarkup(row, placesOf(realm), added.has(row.id))).join('')
         : `<p class="side-note le-regiments-none">${escapeHtml(t('{name} keeps no regiments. Raise one.', {name: realm.name}))}</p>`;
+      const waiting = (drafts?.get(`raised:${realm.id}`) || []).filter(row => !regiments.some(kept => kept.id === row.id));
+      for (const row of waiting) showRaised(row, placesOf(realm));
+      let gone = false;
+      for (const item of rows.querySelectorAll('.le-regiment')) {
+        if (drafts?.get(`${item.dataset.draftRow}/removed`)) { disband(item, true); gone = true; }
+      }
+      if (drafts?.restore(rows) || waiting.length || gone) unkept();
+    }
+
+    function showRaised(row, places) {
+      node('le-regiments-rows').querySelector('.le-regiments-none')?.remove();
+      node('le-regiments-rows').insertAdjacentHTML('beforeend', rowMarkup(row, places, true));
     }
 
     function raise(kind) {
       const realm = chosen(), places = placesOf(realm);
       if (!realm || !places.length) return;
-      node('le-regiments-rows').querySelector('.le-regiments-none')?.remove();
       raised += 1;
       const id = `regiment_author_${Date.now().toString(36)}${raised}`;
       const units = kind === 'fleet' ? {warships: 4, transports: 2, crew: 460, marines: 340} : {infantry: 600, archers: 200, cavalry: 150, siege: 20};
       const station = places.find(place => place.name === realm.capital) || places[0];
-      node('le-regiments-rows').insertAdjacentHTML('beforeend', rowMarkup({
+      const row = {
         id, kind, name: kind === 'fleet' ? `The ${station.name} Squadron` : `The ${station.name} Company`,
         station: station.id, station_name: station.name, units, notes: '', authored: true,
-      }, places, true));
-      node('le-regiments-keep').disabled = false;
-      status('Not kept yet.');
+      };
+      showRaised(row, places);
+      drafts?.put(`raised:${realm.id}`, [...(drafts.get(`raised:${realm.id}`) || []), row]);
+      unkept();
     }
 
     function readRows(realm) {
@@ -206,6 +226,11 @@
       }));
     }
 
+    function settled(realm) {
+      drafts?.forget(node('le-regiments-rows'));
+      drafts?.put(`raised:${realm.id}`, undefined);
+    }
+
     async function keep() {
       const realm = chosen();
       if (!realm) return;
@@ -213,7 +238,7 @@
       state.loreOverrides.regiments = nextOverrides(state.loreOverrides.regiments, readRows(realm));
       node('le-regiments-keep').disabled = true;
       const name = realm.name;
-      if (await save(`the armies of ${name}`)) { onChanged(); render(); status('Kept as the armies of {name}.', {name}); }
+      if (await save(`the armies of ${name}`)) { settled(realm); onChanged(); render(); status('Kept as the armies of {name}.', {name}); }
     }
 
     async function useWorlds() {
@@ -225,6 +250,7 @@
       state.loreOverrides.regiments = withoutRealm(state.loreOverrides.regiments, realm.id, worldIds);
       const name = realm.name;
       if (await save(`going back to the world's armies for ${name}`)) {
+        settled(realm);
         onChanged();
         render();
         status("{name} has the world's armies again.", {name});

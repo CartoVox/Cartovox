@@ -5335,11 +5335,22 @@ def _range_dossier(world: _World, fid: str) -> Dict[str, Any]:
             Text("the saved climate at the range's highest cell")))
     elif lat is not None and world.sheet is None:
         snowline = max(0.0, 4800.0 - abs(lat) * 55.0)
-        facts.append(_fact(Text("Snowline"), Text(
-            "about {height} at this latitude — the summits carry snow all year", height=_m(snowline))
-            if (_num(row.get("max_elev_m")) or 0) > snowline
-            else Text("about {height} at this latitude — the peaks clear of snow in summer", height=_m(snowline)),
-            DERIVED, Text("a latitude rule of thumb, not a measured field")))
+        snow_all_year = (_num(row.get("max_elev_m")) or 0) > snowline
+        if world.disc is not None:
+            snow_words = Text(
+                "about {height} at this distance from the hub — the summits carry snow all year",
+                height=_m(snowline)) if snow_all_year else Text(
+                "about {height} at this distance from the hub — the peaks clear of snow in summer",
+                height=_m(snowline))
+            snow_note = Text("a hub-distance rule of thumb, not a measured field")
+        else:
+            snow_words = Text(
+                "about {height} at this latitude — the summits carry snow all year",
+                height=_m(snowline)) if snow_all_year else Text(
+                "about {height} at this latitude — the peaks clear of snow in summer",
+                height=_m(snowline))
+            snow_note = Text("a latitude rule of thumb, not a measured field")
+        facts.append(_fact(Text("Snowline"), snow_words, DERIVED, snow_note))
     dossier["sections"].append(_section("range", Text("The range"), facts))
     dossier["related"].extend(_realms_listing(world, "ranges", str(name)))
     cell = _landmark_common(world, dossier, lat, lon, name=str(name), radius_km=radius, bucket="ranges", fid=fid)
@@ -6592,7 +6603,7 @@ def _biome_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if painted_word is not None:
         facts.append(_fact(Text("Biome source"), painted_word, AUTHORED))
     dossier["sections"].append(_section("biome", Text("The biome"), facts))
-    senses = _biome_senses(str(senses_name), world.config)
+    senses = _biome_senses(str(senses_name), world.no_summer, world.still_sun)
     if senses:
         dossier["senses"] = {k: [v] for k, v in senses.items()}
         if BIOME_LIVING.get(senses_name):

@@ -139,3 +139,17 @@ def test_the_match_count_reads_like_the_counts_beside_it():
       await controller.open();
       assert.equal(node('finder-count').textContent,'1 match');
     ''')
+
+
+def test_kinds_and_biomes_read_in_the_interface_language():
+    """A German finder listed "Settlement · Temperate broadleaf forest"."""
+    run('''
+      globalThis.AtlasInterfaceLanguage={t:(key,values={})=>key.replace(/\\{(\\w+)\\}/g,(_,name)=>values[name])
+        .replace('Settlement','Siedlung').replace('Bog','Moor')};
+      const place={id:'cities:C1',name:'Harbour',kind:'cities',kind_label:'Settlement',lat:0,lon:0,facts:{biome:'Bog'},sources:{}};
+      request=async url=>ok(url.endsWith('place-finder') ? {...empty,entries:[place]} : {version:1,revision:0,shortlists:[]});
+      await controller.open();
+      assert.match(node('finder-results').innerHTML,/Siedlung · Moor/);
+      assert.match(node('finder-kind').innerHTML,/value="cities">Siedlung/);
+      assert.match(node('finder-biome').innerHTML,/value="Bog">Moor/);
+    ''')

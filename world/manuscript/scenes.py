@@ -245,9 +245,10 @@ def normalise_scenes(value: Any) -> list[dict[str, Any]]:
 
 #: A line that breaks scenes in a manuscript brought in from a file: the
 #: marks CartoVox's own exports print (base.SCENE_BREAK_MARKS) and the
-#: writer's usual ``***`` and ``#``.
+#: writer's usual ``***``, ``~~~`` and ``#``. Left as it is, ``~~~`` opens a
+#: block of code in Markdown, and the rest of the chapter becomes one.
 SCENE_BREAK_LINE_RE = re.compile(
-    r"^[ \t]*(?:\\?\*[ \t]*\\?\*[ \t]*\\?\*|\u2042|\u2766|\u00b7[ \t]*\u00b7[ \t]*\u00b7|\\?#)[ \t]*$",
+    r"^[ \t]*(?:\\?\*[ \t]*\\?\*[ \t]*\\?\*|\u2042|\u2766|\u00b7[ \t]*\u00b7[ \t]*\u00b7|(?:\\?~[ \t]*){3,}|\\?#)[ \t]*$",
     re.M)
 
 

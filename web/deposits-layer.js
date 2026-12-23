@@ -76,6 +76,8 @@
       hint: context.hint,
       placingChanged: () => {
         context.placingChanged?.();
+        // A click is the new spot, also where another pin stands.
+        node('deposit-map-overlay')?.classList.toggle('is-placing', Boolean(editor?.isPlacing()));
         syncOwnMap(shown());
       },
     }) || null;
@@ -543,7 +545,9 @@
           if (menu?.open) menu.open = false;
         }
       });
-      listen(node('btn-close-deposits'), 'click', () => setEnabled(false));
+      listen(node('btn-close-deposits'), 'click', async () => {
+        if (!editor || await editor.mayLeave()) setEnabled(false);
+      });
       listen(node('deposits-search'), 'input', event => {
         query = String(event.target.value || '').trim();
         render();
@@ -583,9 +587,9 @@
       });
       const overlay = node('deposit-map-overlay');
       listen(overlay, 'pointerdown', event => event.stopPropagation());
-      const activate = event => {
+      const activate = async event => {
         const pin = event.target.closest?.('[data-deposit-id]');
-        if (pin) open(pin.dataset.depositId);
+        if (pin && (!editor || await editor.mayLeave())) open(pin.dataset.depositId);
       };
       listen(overlay, 'click', activate);
       listen(overlay, 'keydown', event => {

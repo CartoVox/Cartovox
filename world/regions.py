@@ -337,10 +337,11 @@ def lens_summary(world_dir: str, lat: float, lon: float,
         }
 
     overlay = build_lore_overlay(world_dir)
+    from .region_worlds import surface_km
+    measure = surface_km(world_dir)
     nearby = []
     for feature in overlay["features"]:
-        distance = (sheet.km(feature["lat"], feature["lon"], lat, lon) if sheet is not None
-                    else _distance_km(feature["lat"], feature["lon"], lat, lon, planet_radius))
+        distance = measure(feature["lat"], feature["lon"], lat, lon)
         if distance <= radius_km * 1.08:
             nearby.append({**feature, "distance_km": round(distance)})
     nearby.sort(key=lambda row: (row["distance_km"], row["name"]))

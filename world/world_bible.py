@@ -242,7 +242,8 @@ def _atlas(world_dir, campaign, radius):
 
     if campaign is None:
         plates = plate_sequence(world_dir)
-        if plates and atlas_plan(world_dir)["ready"]:
+        if (plates and all(os.path.isfile(plate["path"]) for plate in plates)
+                and atlas_plan(world_dir)["ready"]):
             world = Path(world_dir).resolve()
             for plate in plates:
                 path = Path(plate["path"]).resolve()

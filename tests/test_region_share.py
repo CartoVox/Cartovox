@@ -55,6 +55,11 @@ def test_the_fog_blacks_out_all_the_party_has_not_seen(sheet):
     assert seen.mean() == pytest.approx(share, rel=0.05)
     u, v = sheet.at(12.57, 55.68)
     assert seen[int(v * seen.shape[0]), int(u * seen.shape[1])]
+    # The players' page opens on that circle, not on the whole dark sheet.
+    left, top, right, bottom = sheet.seen_box(sheet.concealed(white, fog, 6371.0))
+    held = seen[top:bottom, left:right]
+    assert held.sum() == seen.sum() and held.mean() > 0.4
+    assert sheet.seen_box(white) is None
 
 
 def test_players_see_the_towns_shown_to_them_and_none_of_the_planets(sheet, monkeypatch):
@@ -91,11 +96,15 @@ def test_every_script_a_shared_page_carries_parses(tmp_path):
     """The website's map script once opened with a stray backslash, and every
     exported map was blank."""
     from world import campaign_invite, interactive_map, world_website
-    page = interactive_map.render_page("A world", Image.new("RGB", (8, 4)),
-                                       {"places": [], "groups": [], "width": 8, "height": 4, "frame": None})
-    page = campaign_invite._with_point_script(page)
-    scripts = [text for kind, text in re.findall(r"<script([^>]*)>(.*?)</script>", page, re.S) if "json" not in kind]
-    assert len(scripts) == 2 and "{{" not in "".join(scripts)
+    scripts = []
+    for start in ({}, {"start": [1, 1, 3, 2]}):
+        page = interactive_map.render_page("A world", Image.new("RGB", (8, 4)), {
+            "places": [], "groups": [], "width": 8, "height": 4, "frame": None, **start})
+        assert ("function start()" in page) == bool(start)
+        page = campaign_invite._with_point_script(page)
+        scripts += [text for kind, text in re.findall(r"<script([^>]*)>(.*?)</script>", page, re.S)
+                    if "json" not in kind]
+    assert len(scripts) == 4 and "{{" not in "".join(scripts)
     for number, text in enumerate([*scripts, world_website._MAP_VIEWER_JS, world_website._SITE_JS]):
         path = tmp_path / f"{number}.js"
         path.write_text(text, encoding="utf-8")

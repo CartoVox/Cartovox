@@ -150,8 +150,10 @@
     return [pulled, pulled.map(point => ({x: point.x + (anchor < 500 ? 1000 : -1000), y: point.y}))];
   }
 
-  /* The fog as an SVG mask and the rectangle it cuts, or '' with fog off. */
-  function svg(fog, project, {radiusKm = EARTH_RADIUS_KM, id = 'campaign-fog-mask', className = 'campaign-fog'} = {}) {
+  /* The fog as an SVG mask and the rectangle it cuts, or '' with fog off.
+     ``sheet`` is where the map lies on the plate when it does not fill it (a
+     region's, as fractions): nothing is revealed beside it. */
+  function svg(fog, project, {radiusKm = EARTH_RADIUS_KM, id = 'campaign-fog-mask', className = 'campaign-fog', sheet = null} = {}) {
     if (!fog?.enabled) return '';
     const shapes = (fog.steps || []).map(step => {
       const fill = step.op === 'reveal' ? 'black' : 'white';
@@ -159,10 +161,12 @@
         .map(points => `<polygon fill="${fill}" points="${points.map(point => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' ')}"></polygon>`)
         .join('');
     }).join('');
+    const beside = sheet ? `<path fill="white" fill-rule="evenodd" d="M-4 -4h1008v508h-1008z M${(sheet.left * 1000).toFixed(1)} ${(sheet.top * 500).toFixed(1)}`
+      + `h${(sheet.width * 1000).toFixed(1)}v${(sheet.height * 500).toFixed(1)}h${(-sheet.width * 1000).toFixed(1)}z"></path>` : '';
     // A little past the sheet on every side, so rounding never leaves a
     // hairline of the map showing at its edge.
     return `<defs><mask id="${id}" maskUnits="userSpaceOnUse" x="-4" y="-4" width="1008" height="508">`
-      + `<rect x="-4" y="-4" width="1008" height="508" fill="white"></rect>${shapes}</mask></defs>`
+      + `<rect x="-4" y="-4" width="1008" height="508" fill="white"></rect>${shapes}${beside}</mask></defs>`
       + `<rect class="${className}" x="-4" y="-4" width="1008" height="508" mask="url(#${id})"></rect>`;
   }
 

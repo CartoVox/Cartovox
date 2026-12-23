@@ -101,8 +101,8 @@ def test_counties_nest_in_their_duchies_and_open_as_child_maps(province_page, tm
     assert nested
     page.locator("#map-container").screenshot(path=str(tmp_path / "counties-over-relief.png"))
 
-    # Click a county's name: its card offers its own child map.
-    county.dispatch_event("click")
+    # Double-click a county's name: its card offers its own child map.
+    county.dispatch_event("dblclick")
     card = page.locator("#lore-feature-card")
     expect(card).to_be_visible()
     child = card.get_by_role("button", name="Open a working map of County of Northwick")

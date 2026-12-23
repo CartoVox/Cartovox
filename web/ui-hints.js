@@ -335,7 +335,9 @@
       const ids = control.getAttribute('aria-describedby');
       if (ids) {
         const notes = ids.split(/\s+/).map(id => doc.getElementById(id)).filter(node =>
-          node && !node.matches('[aria-live], [role="status"], [role="alert"], .ui-tip'));
+          // Help written inside the control is already on the screen: a tip
+          // would only repeat it, over what stands below.
+          node && !control.contains(node) && !node.matches('[aria-live], [role="status"], [role="alert"], .ui-tip'));
         const text = notes.map(noteText).filter(Boolean).join(' ');
         if (text) return text;
       }
@@ -441,6 +443,8 @@
       if (element.matches('[aria-expanded][aria-controls]')) {
         const target = doc.getElementById(element.getAttribute('aria-controls').split(/\s+/)[0]);
         const name = element.getAttribute('aria-label') || element.textContent.trim();
+        // A label that is already a sentence says what the button does.
+        if (target && /[.!?]$/.test(name)) return name;
         if (target && name) return element.getAttribute('aria-expanded') === 'true'
           ? t('Fold the options for {name}.', {name})
           : t('Show the options for {name}.', {name});

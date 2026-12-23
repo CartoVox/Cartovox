@@ -1664,6 +1664,7 @@ class MapEditor {
   }
 
   updateToolControls() {
+    this.syncMirrorChoices();
     this.workspace?.sync(this.activeTool);
     let profile = window.AtlasSculptPreview?.toolProfile(this.activeTool) || {
       name: 'Explore map', controls: [],
@@ -2924,11 +2925,35 @@ class MapEditor {
 
   /* ----- mirror ----------------------------------------------------- */
 
+  /* A disc has no equator; a flat sheet mirrors across its middle. */
+  syncMirrorChoices() {
+    const select = document.getElementById('editor-mirror-select');
+    if (!select) return;
+    const disc = editorOpenDisc(), sheet = editorFlatSheet();
+    const equator = select.querySelector('[value="equator"]');
+    const meridian = select.querySelector('[value="meridian"]');
+    if (equator) {
+      equator.hidden = Boolean(disc);
+      const key = sheet ? 'Across the middle' : 'Across the equator';
+      equator.dataset.i18n = key;
+      equator.textContent = editorText(key);
+    }
+    if (meridian) {
+      const key = disc ? 'Across a line through the hub' : "Across the map's middle meridian";
+      meridian.dataset.i18n = key;
+      meridian.textContent = editorText(key);
+    }
+    if (disc && this.brushMirror === 'equator') this.brushMirror = 'off';
+    if (select.value !== this.brushMirror) select.value = this.brushMirror;
+  }
+
   /* ``options.meridian``: the line a saved brush mirrors across, instead of
      the middle of the map as it is framed now; ``options.quiet`` says
      nothing (the saved brush's own message names it). */
   setBrushMirror(mode, options = {}) {
+    this.syncMirrorChoices();
     this.brushMirror = ['equator', 'meridian'].includes(mode) ? mode : 'off';
+    if (editorOpenDisc() && this.brushMirror === 'equator') this.brushMirror = 'off';
     const select = document.getElementById('editor-mirror-select');
     if (select && select.value !== this.brushMirror) select.value = this.brushMirror;
     if (this.brushMirror === 'meridian') {
@@ -2945,11 +2970,15 @@ class MapEditor {
       }
       const lon = this.mirrorMeridian;
       if (!options.quiet) {
-        this.flashFeedback(editorText('Mirroring each stroke across {meridian}', {
-          meridian: lon === 0 ? '0°' : `${Math.abs(lon)}° ${lon < 0 ? 'W' : 'E'}` }));
+        this.flashFeedback(editorOpenDisc()
+          ? editorText('Mirroring each stroke across a line through the hub')
+          : editorText('Mirroring each stroke across {meridian}', {
+            meridian: lon === 0 ? '0°' : `${Math.abs(lon)}° ${lon < 0 ? 'W' : 'E'}` }));
       }
     } else if (this.brushMirror === 'equator' && !options.quiet) {
-      this.flashFeedback(editorText('Mirroring each stroke across the equator'));
+      this.flashFeedback(editorText(editorFlatSheet()
+        ? 'Mirroring each stroke across the middle'
+        : 'Mirroring each stroke across the equator'));
     }
     this.scheduleBrushCursor();
   }
@@ -3313,7 +3342,11 @@ class MapEditor {
     }
     if (!this.live?.ready) return;
     if (!window.AtlasSculptEngine?.polygonCorners?.(corners)) {
-      this.flashFeedback(editorText('A filled polygon cannot go all the way round a pole'));
+      this.flashFeedback(editorText(editorOpenDisc()
+        ? 'A filled polygon cannot go all the way round the hub'
+        : editorFlatSheet()
+          ? 'A filled polygon cannot go all the way round the sheet'
+          : 'A filled polygon cannot go all the way round a pole'));
       return;
     }
     if (gesture.tool === 'built-island') {
@@ -3691,7 +3724,11 @@ class MapEditor {
       exact when Exact shape is ticked (world/crisp_coasts.py). */
   addDrawnIsland(corners, options = {}) {
     if (!window.AtlasSculptEngine?.polygonCorners?.(corners)) {
-      this.flashFeedback(editorText('A drawn island cannot go all the way round a pole'));
+      this.flashFeedback(editorText(editorOpenDisc()
+        ? 'A drawn island cannot go all the way round the hub'
+        : editorFlatSheet()
+          ? 'A drawn island cannot go all the way round the sheet'
+          : 'A drawn island cannot go all the way round a pole'));
       return null;
     }
     const record = window.AtlasSculptPreview.drawnIslandRecord(corners, {
@@ -3808,7 +3845,11 @@ class MapEditor {
 
   replaceBuiltIsland(target, next, message) {
     if (!next) {
-      this.flashProblem(editorText('That would take the island over a pole'));
+      this.flashProblem(editorText(editorOpenDisc()
+        ? 'That would take the island over the hub or the rim'
+        : editorFlatSheet()
+          ? 'That would take the island over an edge of the sheet'
+          : 'That would take the island over a pole'));
       return;
     }
     if (target.bucket === 'pending') {
@@ -4247,10 +4288,19 @@ class MapEditor {
         Math.abs(point.lon - outline[(k + 1) % outline.length].lon) > 180))) {
       notes.push(editorText('It now crosses the date line'));
     }
-    if ([90, -90].some(pole => {
+    const covered = [90, -90].filter(pole => {
       const back = engine.movePoint(matrix, pole, 0, true);
       return engine.moveHolds(record, back.lat, back.lon);
-    })) notes.push(editorText('It now covers a pole'));
+    });
+    if (covered.length) {
+      const disc = editorOpenDisc();
+      if (disc) {
+        const hubLat = disc.face === 'back' ? -90 : 90;
+        if (covered.includes(hubLat)) notes.push(editorText('It now covers the hub'));
+        if (covered.includes(-hubLat)) notes.push(editorText('It now covers the rim'));
+      } else if (editorFlatSheet()) notes.push(editorText('It now covers an edge of the sheet'));
+      else notes.push(editorText('It now covers a pole'));
+    }
     return notes;
   }
 
@@ -4731,8 +4781,8 @@ class MapEditor {
         narrow: editorText('too narrow to stand at height here: widen the stroke, or build the world at a finer grid'),
       };
       for (const missed of (held.review.unhonoured || []).slice(0, 3)) {
-        text += ` ${editorText('Not honoured near {lat}°, {lon}°: {reason}.', {
-          lat: Math.round(Number(missed.lat)), lon: Math.round(Number(missed.lon)),
+        text += ` ${editorText('Not honoured near {place}: {reason}.', {
+          place: editorPlaceWords(missed.lat, missed.lon, 0),
           reason: reasons[missed.reason_code] || missed.reason })}`;
       }
     } else if (held.imported) {
@@ -6270,7 +6320,11 @@ class MapEditor {
       if (!region) return '';
       return said([region.shape === 'circle'
         ? editorText('{radius} radius', { radius: editorDisplayUnit('distance-km', region.radius_km, 0) })
-        : `${editorDecimal(region.lat_span_deg.toFixed(1))}° × ${editorDecimal(region.lon_span_deg.toFixed(1))}°`,
+        : editorFlatSheet()
+          ? editorText('{height} km by {width} km', {
+            height: Math.round(Number(region.lat_span_deg) / 180 * editorFlatSheet().height_km),
+            width: Math.round(Number(region.lon_span_deg) / 360 * editorFlatSheet().width_km) })
+          : `${editorDecimal(region.lat_span_deg.toFixed(1))}° × ${editorDecimal(region.lon_span_deg.toFixed(1))}°`,
       ], editorText('release to describe it'));
     }
     // Read the numbers off the record that is about to be made. Two tools
@@ -7088,7 +7142,7 @@ class MapEditor {
     const detail = document.getElementById('feature-selection-detail');
     if (panel) panel.hidden = false;
     if (name) name.textContent = editorText('Reading saved world…');
-    if (detail) detail.textContent = `${editorDecimal(editorUnsignedZero(lat.toFixed(2)))}°, ${editorDecimal(editorUnsignedZero(lon.toFixed(2)))}°`;
+    if (detail) detail.textContent = editorPlaceWords(lat, lon, 2);
     try {
       const reach = this.pickReachKm();
       const response = await this.request(
@@ -7558,7 +7612,6 @@ class MapEditor {
     });
     if (!pin) return;
     await this.saveStoryPin(pin);
-    document.dispatchEvent(new CustomEvent('cartovox:lore-overlay-stale'));
   }
 
   /* A story pin's symbol and colour, saved at once like its Players box:
@@ -9309,9 +9362,10 @@ class MapEditor {
     delete operation.label;
     const prepared = this.recordOperation('elevation_nudges', operation);
     const mirrored = this.keepMirrored('elevation_nudges', prepared);
+    const place = editorPlaceWords(lat, lon, 1);
     this.flashFeedback(mirrored
-      ? editorText('Added pending {label} at {lat}°, {lon}° and its mirror image', { label, lat, lon })
-      : editorText('Added pending {label} at {lat}°, {lon}°', { label, lat, lon }));
+      ? editorText('Added pending {label} at {place} and its mirror image', { label, place })
+      : editorText('Added pending {label} at {place}', { label, place }));
   }
 
   currentPlanetRadiusKm() {
@@ -9605,7 +9659,7 @@ class MapEditor {
     });
     // With nothing pending, the review says so rather than show a bare list.
     const empty = document.getElementById('sculpt-pending-empty');
-    if (empty) empty.hidden = list.children.length > 0;
+    if (empty) empty.hidden = list.children.length > 0 || this.unbuiltPinCount() > 0;
   }
 
   strokeToolName(stroke) {
@@ -10640,7 +10694,7 @@ class MapEditor {
       // Into the saved edits and the draft alike, so a change to another
       // applied edit still carries it.
       this.acceptSavedPin(data);
-      this.flashFeedback(editorText('Saved {name} with your words', { name: data.pin.name }));
+      this.flashFeedback(editorText('Saved {name} with your words. Tools › Landmarks shows it on the map.', { name: data.pin.name }));
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
       keepPending(error.message);
@@ -10654,6 +10708,8 @@ class MapEditor {
     this.unbuiltStoryPins = new Set((data.unbuilt_story_pins || [saved.id]).map(String));
     this.renderAppliedEdits();
     this.updateEditsBadge();
+    // Its mark joins the landmarks at once; only its lore waits for names.
+    document.dispatchEvent(new CustomEvent('cartovox:lore-overlay-stale'));
   }
 
   /* A shape on the map with a sentence attached.
@@ -13406,6 +13462,10 @@ class MapEditor {
     const count = pendingCount + appliedChanges + savedPins;
     this.workspace?.syncCount?.(count);
     this.changes?.sync();
+    // A saved pin waits for its names: the list says so above, so it must
+    // not also say that nothing is pending.
+    const empty = document.getElementById('sculpt-pending-empty');
+    if (empty) empty.hidden = pendingCount + savedPins > 0;
     if (badge) {
       // The count as data too: the tool's header reads it, not the words
       // (web/world-workspace.js sculptScopeState).
@@ -13467,7 +13527,7 @@ class MapEditor {
     this.scheduleCumulativePreview();
     // The Nations panel lists the realm edits waiting here (nations.js).
     document.dispatchEvent(new CustomEvent('cartovox:pending-edits',
-      { detail: { worldId: this.currentWorldId, pending: pendingCount + appliedChanges } }));
+      { detail: { worldId: this.currentWorldId, pending: pendingCount + appliedChanges, waiting: count } }));
   }
 
   async refreshEditPlan() {
@@ -13774,8 +13834,13 @@ class MapEditor {
       const degrees = value => editorDecimal(editorUnsignedZero(value.toFixed(1)));
       const corners = bounds && { south: degrees(bounds.south), north: degrees(bounds.north),
         west: degrees(bounds.west), east: degrees(bounds.east) };
+      const shapedBounds = editorBoundPlaces(bounds);
       const boundary = !bounds ? editorText('One or more changed edits have no recoverable saved-grid geometry.')
-        : bounds.crosses_antimeridian
+        : shapedBounds
+          ? editorText(bounds.crosses_antimeridian
+            ? 'Bounds from {from} to {to}, crossing the date line.'
+            : 'Bounds from {from} to {to}.', shapedBounds)
+          : bounds.crosses_antimeridian
           ? editorText('Bounds {south}° to {north}° latitude and {west}° to {east}° longitude, crossing the date line.', corners)
           : editorText('Bounds {south}° to {north}° latitude and {west}° to {east}° longitude.', corners);
       const dependency = local.dependency_boundary || {};
@@ -13885,8 +13950,14 @@ class MapEditor {
     const footprint = local.requested_footprint || {};
     const area = editorDisplayUnit('area-km2', footprint.area_km2 || 0, 0);
     const bounds = footprint.bounds;
+    const shapedBounds = editorBoundPlaces(bounds);
     addText(details, 'local-regeneration-footprint', bounds
-      ? editorText(bounds.crosses_antimeridian
+      ? shapedBounds
+        ? editorText(bounds.crosses_antimeridian
+          ? 'Authored footprint · {area} across {cells} saved cells · from {from} to {to} across the date line.'
+          : 'Authored footprint · {area} across {cells} saved cells · from {from} to {to}.', {
+          area, cells: editorDeviceNumber((footprint.cells || 0)), ...shapedBounds })
+        : editorText(bounds.crosses_antimeridian
         ? 'Authored footprint · {area} across {cells} saved cells · {south}° to {north}° latitude · {west}° to {east}° longitude across the date line.'
         : 'Authored footprint · {area} across {cells} saved cells · {south}° to {north}° latitude · {west}° to {east}° longitude.', {
         area, cells: editorDeviceNumber((footprint.cells || 0)), south: editorDecimal(editorUnsignedZero(bounds.south.toFixed(1))),
@@ -14297,6 +14368,32 @@ function capitalEditLabel(operation) {
 function editorText(key, values = {}) {
   return globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+}
+
+function editorOpenDisc() {
+  return globalThis.AtlasMapGeometry?.openDisc?.() || null;
+}
+
+function editorFlatSheet() {
+  return globalThis.AtlasMapGeometry?.flatSheet?.() || null;
+}
+
+function editorShapedPoint(lat, lon) {
+  return globalThis.AtlasMapGeometry?.shapedPointText?.({ lat: Number(lat), lon: Number(lon) }) || null;
+}
+
+function editorPlaceWords(lat, lon, digits = 1) {
+  const shaped = editorShapedPoint(lat, lon);
+  if (shaped) return shaped;
+  const figure = value => editorDecimal(editorUnsignedZero(Number(value).toFixed(digits)));
+  return `${figure(lat)}°, ${figure(lon)}°`;
+}
+
+function editorBoundPlaces(bounds) {
+  if (!bounds) return null;
+  const from = editorShapedPoint(bounds.south, bounds.west);
+  const to = editorShapedPoint(bounds.north, bounds.east);
+  return from && to ? { from, to } : null;
 }
 
 // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).

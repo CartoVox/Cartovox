@@ -91,6 +91,8 @@ def test_keyboard_overlay_leaves_sketch_controls_and_dialogs_clickable(atlas_pag
     summary = focus_keyboard_map(page)
     summary.press("Enter")
     expect(keyboard.locator("#keyboard-map-start")).to_be_visible()
+    # Its own height in the lower corner, not an empty drawer over the bar.
+    assert keyboard.evaluate("el => el.scrollHeight - el.clientHeight < 3 && el.clientHeight < 340")
     include.uncheck()
     expect(include).not_to_be_checked()
     expect(keyboard).to_be_hidden()
