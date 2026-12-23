@@ -11690,6 +11690,7 @@
     "First contact: {empA} and {empB} (merchant ships meet at sea) → Cordial (+12)": "First contact: {empA} and {empB} (merchant ships meet at sea) → Cordial (+12)",
     "First contact: {empA} and {empB} ({context}) → {stance} ({score})": "First contact: {empA} and {empB} ({context}) → {stance} ({score})",
     "First day: the first of {season}": "First day: the first of {season}",
+    "First day: {date} in the {calendar}": "First day: {date} in the {calendar}",
     "First day: {date} in the {calendar}, {season}": "First day: {date} in the {calendar}, {season}",
     "First farming source": "First farming source",
     "First farming source is spread ancestry; numbered cradle cells are the modelled origins.": "First farming source is spread ancestry; numbered cradle cells are the modelled origins.",

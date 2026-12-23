@@ -11690,6 +11690,7 @@
     "First contact: {empA} and {empB} (merchant ships meet at sea) → Cordial (+12)": "Premier contact : {empA} et {empB} (des navires marchands se croisent en mer) → Cordial (+12)",
     "First contact: {empA} and {empB} ({context}) → {stance} ({score})": "Premier contact : {empA} et {empB} ({context}) → {stance} ({score})",
     "First day: the first of {season}": "Premier jour : le premier jour de {season}",
+    "First day: {date} in the {calendar}": "Premier jour : {date} selon {calendar}",
     "First day: {date} in the {calendar}, {season}": "Premier jour : {date} selon {calendar}, {season}",
     "First farming source": "Première source de l’agriculture",
     "First farming source is spread ancestry; numbered cradle cells are the modelled origins.": "La première source agricole est l’ascendance diffusée ; les cellules berceaux numérotées sont les origines modélisées.",

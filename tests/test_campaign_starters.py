@@ -120,6 +120,15 @@ def test_the_clock_starts_in_the_season_where_the_party_stands(world, monkeypatc
     assert rows['quest']['clock']['start_day_of_year'] == (0.0 if north else 200.0)
 
 
+def test_a_world_whose_sun_stands_still_starts_in_no_season(world, monkeypatch):
+    facts = living_world.facts(world)
+    monkeypatch.setattr(facts, 'calendar', {'year': {'days': 12.0}, 'marks': [], 'seasonless': True})
+    for row in starters.STARTERS:
+        made = starters.plan(world, row['id'])
+        assert made['preview']['season'] == ''
+        assert 'season' not in made['campaign']['sessions'][0]['strong_start']
+
+
 def test_a_starter_shown_before_the_world_changed_is_refused_with_409(world):
     stale = next(row['token'] for row in starters.previews(world)['starters'] if row['id'] == 'quest')
     lore = json.loads((Path(world) / 'world_lore.json').read_text())
