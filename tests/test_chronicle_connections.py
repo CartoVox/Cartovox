@@ -73,3 +73,17 @@ def test_deleted_event_keeps_its_scene_reference_for_review(world):
         event_connections(str(world), 'event_charter')
     scene = next(row for row in read_chapter(str(world), 'Journey', 'One')['scenes'] if row['id'] == made['scene'])
     assert scene['chronicle_event_id'] == 'event_charter'
+
+
+def test_an_event_still_leads_to_a_place_renamed_since_it_was_written(world):
+    """The event keeps the author's own words; its link follows the place."""
+    from world.naming import choose_name
+    choose_name(str(world), 'cities:C1', 'Newport', locked=True)
+    for name in ('world_summary.json', 'world_lore.json', 'names.json'):
+        page = world / name
+        if page.is_file():
+            page.write_text(page.read_text(encoding='utf-8').replace('Highport', 'Newport'), encoding='utf-8')
+    event = event_connections(str(world), 'event_charter')
+    row = next(row for row in event['places'] if row['id'] == 'cities:C1')
+    assert row['relation'] == 'Named in this event'
+    assert row['name'] == 'Newport'
