@@ -454,6 +454,9 @@ def zip_bytes(pack: Mapping[str, Any]) -> bytes:
 
 
 def _km(metres: float) -> str:
+    if metres >= 999_500.0:
+        # Three figures of "7,732 km" would be written 7.73e+03.
+        return f"{metres / 1000.0:,.0f} km"
     return f"{metres / 1000.0:,.3g} km" if metres >= 1000.0 else f"{metres:,.3g} m"
 
 

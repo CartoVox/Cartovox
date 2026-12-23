@@ -244,3 +244,23 @@ def test_a_river_over_the_date_line_is_not_drawn_across_the_world(tmp_path):
     assert max(abs(a[0] - b[0]) for river in rivers for a, b in zip(river["points"], river["points"][1:])) < 20
     row, = csv.DictReader(io.StringIO(archive.read("settlements.csv").decode()))
     assert (row["name"], float(row["x_px"])) == ("Edge", 1023.0)
+
+
+def test_a_length_in_the_readme_is_never_in_powers_of_ten():
+    from world.engine_pack import _km
+    assert [_km(m) for m in (7_732_026.8, 999_600.0, 13_308.0, 400.0)] == ["7,732 km", "1,000 km", "13.3 km", "400 m"]
+
+
+def test_a_drawn_town_that_stands_is_listed_once(tmp_path):
+    """Its mark on the drawing is a layer of the World map; a continent's own
+    places and its files would hold the same town twice."""
+    import json
+    from types import SimpleNamespace
+    from world.continent_places import _seated_marks
+    (tmp_path / "drawn_placement.json").write_text(json.dumps({"cities": [
+        {"name": "Ash", "drawn": {"lat": -12.2501, "lon": -1.4923}, "at": {"lat": -12.5, "lon": -1.5}, "placed": True},
+        {"name": "Moved", "drawn": {"lat": 10.0, "lon": 10.0}, "at": {"lat": 20.5, "lon": 30.5}, "placed": True},
+        {"name": "Drowned", "drawn": {"lat": 0.0, "lon": 0.0}, "placed": False}]}))
+    grid = SimpleNamespace(h=180, w=360)
+    assert _seated_marks(str(tmp_path), {(102, 178), (5, 5)}, grid) == {("Ash", -12.25, -1.492)}
+    assert _seated_marks(str(tmp_path / "none"), {(102, 178)}, grid) == set()
