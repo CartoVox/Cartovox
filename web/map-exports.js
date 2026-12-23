@@ -685,6 +685,18 @@
         return Boolean(state.activeWorldData?.flat_world || globalThis.AtlasFlatSheet);
       }
 
+      /* A projection, globe gores and the polyhedral sheet unroll a globe
+         (world/globe_only.py); a disc and a flat surface have none to unroll.
+         Says so and answers true on such a world. */
+      function hasNoGlobe(title) {
+        const disc = globalThis.AtlasContinentMaps?.instance?.disc?.();
+        if (!state.activeWorldId || !(disc || sheetWorld())) return false;
+        announce('unavailable', title, disc
+          ? t('A disc is flat, so it has no globe to unroll. Its Large map holds the whole disc and its Edge.')
+          : t('This world is a flat surface, so it has no globe to unroll. Its Large map and its heightmap hold the whole surface.'));
+        return true;
+      }
+
       function syncSheetExports(menu) {
         const flat = sheetWorld();
         const turn = node('btn-dl-planet-turntable');
@@ -924,6 +936,7 @@
          shown) saves that one. */
       function exportMercator(event) {
         event?.preventDefault?.();
+        if (hasNoGlobe('Mercator')) return;
         const worldId = requireWorld(
           t('Mercator export needs a saved world'),
           t('Open or generate a committed world before exporting it.'));
@@ -1039,6 +1052,7 @@
           icosahedron:'Polyhedral',
         };
         const label = t(labels[projection] || 'Projection');
+        if (hasNoGlobe(label)) return;
         const worldId = requireWorld(
           t('{label} export needs a saved world', { label }),
           t('Open or generate a committed world before exporting it.'));
@@ -2271,6 +2285,7 @@
 
       function showPolyhedralSetup(event) {
         event?.preventDefault?.();
+        if (hasNoGlobe(t('Polyhedral world map'))) return null;
         const worldId = requireWorld(t('A polyhedral map needs a saved world'),
           t('Open or generate a committed world before exporting a polyhedral map.'));
         if (!worldId) return null;
@@ -2421,6 +2436,7 @@
 
       function showGoreSetup(event) {
         event?.preventDefault?.();
+        if (hasNoGlobe(t('Paper globe gores'))) return null;
         const worldId = requireWorld(t('Paper globe gores need a saved world'),
           t('Open or generate a committed world before exporting paper globe gores.'));
         if (!worldId) return null;

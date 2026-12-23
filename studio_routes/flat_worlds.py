@@ -35,6 +35,7 @@ from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any, Callable
 
 from world.flat_workshop import SHEET_FIELDS
+from world.globe_only import ROUTES as GLOBE_ONLY
 
 from .parsers import JsonResponse, query_flag
 
@@ -1044,6 +1045,10 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
     download = family == "world_read" and tail == "treasure-map" and not query_flag(query or {}, "spots")
     if family in READ_FAMILIES and not download:
         return JsonResponse(unavailable(), 200)
+    if family == "world_exports" and tail in GLOBE_ONLY:
+        # Never "not yet": there is no globe here to unroll.
+        from world.globe_only import sheet_refusal
+        return JsonResponse({**error_body(sheet_refusal()), "available": False, "flat_world": True}, 409)
     err = error_body(unsupported_action_message(tail))
     unavail = unavailable()
     return JsonResponse({

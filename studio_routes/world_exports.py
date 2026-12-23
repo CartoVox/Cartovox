@@ -148,8 +148,18 @@ def _projection_source(world_dir: str, query: Query, name: str):
     return source_path, relative_source
 
 
+def _no_globe(world_dir: str) -> JsonResponse | None:
+    """The refusal for a world that has no globe to unroll (world/globe_only.py)."""
+    from world.globe_only import refusal
+    reason = refusal(world_dir)
+    return None if reason is None else JsonResponse(error_body(reason), 409)
+
+
 def get_projection(world_id: str, world_dir: str, query: Query,
                    params: Mapping[str, str]) -> RouteResponse:
+    refused = _no_globe(world_dir)
+    if refused is not None:
+        return refused
     projection_key = (
         "mercator" if params.get("kind") == "mercator"
         else _query_value(query, "projection"))
@@ -330,6 +340,9 @@ def get_polyhedral_map(world_id: str, world_dir: str, query: Query,
     twenty faces with a hex grid, climate bands, names and optional glue
     tabs, as PNG, SVG or PDF. ``land=picture`` warps the look on screen
     (``source`` and its choices, as the projection export) onto the faces."""
+    refused = _no_globe(world_dir)
+    if refused is not None:
+        return refused
     land = _query_value(query, "land") or "picture"
     picture = None
     if land == "picture":
@@ -371,6 +384,9 @@ def get_globe_gores_plan(world_id: str, world_dir: str, query: Query,
                          params: Mapping[str, str]) -> RouteResponse:
     """How large the paper globe comes out on the paper chosen, and on how
     many sheets (world/globe_gores.py), before anything is drawn."""
+    refused = _no_globe(world_dir)
+    if refused is not None:
+        return refused
     try:
         from world.globe_gores import plan_layout, plan_summary
         return JsonResponse(plan_summary(plan_layout(**_globe_gore_options(query))))
@@ -384,6 +400,9 @@ def get_globe_gores(world_id: str, world_dir: str, query: Query,
     optionally with polar caps, with glue tabs, cut and fold lines, laid out
     on A4, A3, Letter or Tabloid sheets as PDF or SVG. The land is the look
     on screen (``source`` and its choices, as the polyhedral map)."""
+    refused = _no_globe(world_dir)
+    if refused is not None:
+        return refused
     source = _projection_source(world_dir, query, "Globe gores")
     if isinstance(source, JsonResponse):
         return source

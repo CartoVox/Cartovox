@@ -1910,7 +1910,7 @@ def post_generate(body: Body, context: Context,
             atlas = False
             if placement.disc:
                 from world import disc_worlds as dw, region_worlds as rw
-                disc = disc_settings(placement.shape)
+                disc = disc_settings(placement)
                 record = rw.host_record(dw.region_size(disc), "standard", None, None, None, None, disc=disc)
                 manifest_extras = {**(manifest_extras or {}), rw.MANIFEST_KEY: record}
         # An Azgaar map's own name is the world's until the author types one.

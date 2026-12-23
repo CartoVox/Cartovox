@@ -2632,7 +2632,12 @@ def aspect_report(shape: Sequence[int]) -> Dict[str, Any]:
 
 
 #: The world shape a CartoVox heightmap of a sheet world was drawn on.
-SHEET_SHAPES = {"flat_sheet": "flat", "ring_sheet": "ringworld", "torus_sheet": "torus"}
+SHEET_SHAPES = {"flat_sheet": "flat", "ring_sheet": "ringworld", "torus_sheet": "torus",
+                "disc_plane": "disc"}
+
+#: On these worlds every water below the datum is sea, enclosed or not
+#: (world/flat_world.py), so their own heightmaps keep it so.
+ENCLOSED_SEA_SHEETS = ("flat_sheet", "ring_sheet", "torus_sheet")
 
 
 def heightmap_sheet(scale: Mapping[str, Any]) -> Dict[str, Any]:
@@ -2664,6 +2669,12 @@ def heightmap_sheet(scale: Mapping[str, Any]) -> Dict[str, Any]:
     latitude = number(scale.get("lat0"))
     if latitude is not None and -90.0 <= latitude <= 90.0:
         sheet["latitude"] = latitude
+    if projection == "disc_plane":
+        sheet["faces"] = 2 if scale.get("faces") == 2 else 1
+        for name in ("diameter_km", "rim_deg"):
+            value = number(scale.get(name))
+            if value is not None:
+                sheet[name] = value
     return sheet
 
 
@@ -2678,7 +2689,8 @@ def _extent_of_sheet(sheet: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
         return {"suggested": "planet",
                 "reason": "This CartoVox heightmap shows a whole planet, from pole to pole."}
     if projection in SHEET_SHAPES:
-        return {"suggested": "planet", "shape": SHEET_SHAPES[projection],
+        shape = SHEET_SHAPES[projection]
+        return {"suggested": "planet", "shape": "disc-two" if sheet.get("faces") == 2 else shape,
                 "reason": "This CartoVox heightmap shows the whole sheet of a world that is not a globe."}
     if projection != "laea" or not sheet.get("width_km"):
         return None
@@ -4439,6 +4451,8 @@ def prepare_generation(data: bytes, filename: str = "",
         arrays = {"elevation": field, "authored_land": authored_land.astype(np.uint8)}
         if coverage is not None:
             arrays["coverage"] = coverage.astype(np.uint8)
+        if (source.get("sheet") or {}).get("projection") in ENCLOSED_SEA_SHEETS:
+            arrays["enclosed_seas"] = np.uint8(1)
         if source.get("rebuild_snapshot"):
             arrays["cartovox_rebuild"] = np.array(json.dumps(source["rebuild_snapshot"]))
             if reproduction is not None:

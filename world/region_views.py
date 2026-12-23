@@ -1084,8 +1084,13 @@ def region_heightmap(world_dir: str, rid: str, level: str, bits: int = 16) -> tu
               steps[0])
     elevation = level_fields(world_dir, rid, level, ["elevation"], step=sf.step,
                              plan=plan)["elevation"]
-    levels, scale = heightmap_levels(elevation, int(bits))
     frame = sf.frame
+    disc = _disc(world_dir, rid)
+    if disc is not None:
+        # Past a disc's rim there is no ground, only its hidden globe's.
+        from .disc_worlds import lowered_past_rim, past_rim, plane_facts
+        elevation = lowered_past_rim(elevation, past_rim(frame, disc))
+    levels, scale = heightmap_levels(elevation, int(bits))
     scale.update({"projection": "laea", "cell_m": round(frame.cell_km * 1000.0, 3),
                   "lat0": round(float(frame.lat0), 6), "lon0": round(float(frame.lon0), 6),
                   "detail": level})
@@ -1093,6 +1098,10 @@ def region_heightmap(world_dir: str, rid: str, level: str, bits: int = 16) -> tu
     if sheet_facts(frame) is not None:
         # A flat world's closer map: a window of its sheet, no projection.
         scale.update(sheet_facts(frame))
+    if disc is not None:
+        scale = {**{key: value for key, value in scale.items() if key not in ("lat0", "lon0")},
+                 **plane_facts(disc, frame),
+                 **({"face": disc["face"]} if disc.get("face") else {})}
     buffer = io.BytesIO()
     heightmap_png(levels, scale).save(
         buffer, format="PNG", pnginfo=heightmap_pnginfo(scale, str(plan["spec"].get("name") or "")))
