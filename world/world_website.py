@@ -611,7 +611,7 @@ h1, h2, h3 { font-family: var(--font-serif); margin-top: 0; }
 @media (max-width: 780px) { .wiki-article { grid-template-columns: 1fr; } }
 figure { margin: 0 0 1.2em; } figcaption { margin-top: 4px; color: var(--ink-muted); font-size: 0.88rem; }
 .wiki-article img { max-width: 100%; height: auto; border-radius: 6px; vertical-align: middle; }
-figure img { display: block; max-height: 80vh; width: auto; }
+figure img { display: block; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin-top: 1.4em; } .gallery figure { margin: 0; }
 blockquote { margin: 0 0 1em; padding: 2px 14px; border-left: 3px solid var(--line); color: var(--ink-muted); }
 .table-scroll { overflow-x: auto; margin-bottom: 1em; } .table-scroll table { border-collapse: collapse; }

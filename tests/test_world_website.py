@@ -248,7 +248,7 @@ def _picture_world(tmp_path, monkeypatch):
     overrides["note_meta"]["tavern"] = {"category": "place", "players": True}
     for name in ("bar.png", "sign.png", "cellar.png", "behind.png", "beds.png", "sunken-door.png", "secret-map.png",
                  "bar2.png", "loose.png"):
-        attach("tavern", name, size=(3000, 900) if name == "bar.png" else (40, 30),
+        attach("tavern", name, size={"bar.png": (3000, 900), "behind.png": (600, 1200)}.get(name, (40, 30)),
                mode="RGBA" if name == "sign.png" else "RGB")
     # A page with nothing secret on it: what is attached to it is its gallery.
     overrides["notes"]["bridge"] = "# The Bridge\n\nThree arches.\n"
@@ -314,6 +314,7 @@ def test_an_article_shows_its_pictures_at_a_readers_size(tmp_path, monkeypatch):
     assert f'<figure><img src="../{name}" width="1280" height="384" alt="The bar at dusk" loading="lazy">' in page
     assert "<figcaption>The bar at dusk</figcaption>" in page
     assert f'<img src="../{found["sign.png"][0]}" width="40" height="30" alt="The sign" loading="lazy"> hangs outside.' in page
+    assert f'<img src="../{found["behind.png"][0]}" width="360" height="720" alt="" loading="lazy">' in page
     # Attached and shown nowhere in the text: after it.
     assert page.index(found["loose.png"][0]) > page.index(found["bar2.png"][0])
 

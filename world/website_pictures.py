@@ -35,6 +35,10 @@ from .lore_import import ATTACHMENT_SIGNATURES, EMBED_RE
 LONGEST_PX = 1280
 #: What the longest a picture may be to be opened at all.
 MOST_PIXELS = 80_000_000
+#: How tall a page shows a picture: a portrait fits a laptop's screen.
+TALLEST_PX = 720
+#: How tall a page shows the arms of its realm.
+ARMS_PX = 180
 FOLDER = "pictures"
 #: The world's own vault, the only place a vault page's picture is taken from.
 VAULT = "codex/_generated"
@@ -161,7 +165,10 @@ class Pictures:
         suffix = source.suffix.lower()
         if suffix == ".svg" and source.is_relative_to(self.root / VAULT):
             # The arms and flags the world draws itself; no one else's SVG.
-            return self._keep(source.read_bytes(), "svg", 240, 280)
+            body = source.read_bytes()
+            box = re.search(rb'viewBox="[\d.\-]+[ ,]+[\d.\-]+[ ,]+([\d.]+)[ ,]+([\d.]+)"', body)
+            wide = float(box[1]) / float(box[2]) if box and float(box[2]) else 5 / 6
+            return self._keep(body, "svg", round(ARMS_PX * wide), ARMS_PX)
         if suffix not in ATTACHMENT_SIGNATURES:
             return None
         with Image.open(source) as opened:
@@ -208,6 +215,8 @@ class PagePictures:
         if found is None:
             return ""
         file, width, height = found
+        if height > TALLEST_PX:
+            width, height = max(1, round(width * TALLEST_PX / height)), TALLEST_PX
         return (f'<img src="{self.prefix}{file}" width="{width}" height="{height}" '
                 f'alt="{html.escape(alt)}" loading="lazy">')
 
