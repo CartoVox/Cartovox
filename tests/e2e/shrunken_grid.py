@@ -11,6 +11,7 @@ import os
 
 WORKSHOP = "ATLAS_TEST_WORKSHOP_GRID"
 REGION = "ATLAS_TEST_REGION_CELLS"
+NO_REBUILD = "ATLAS_TEST_NO_REBUILD"
 
 
 def _shrink(setattr_, width):
@@ -25,10 +26,18 @@ def _shrink(setattr_, width):
     setattr_(generation_quality, "enforce_studio_quality", diagnostic)
 
 
+def _skip_rebuild(setattr_):
+    from world import override
+    setattr_(override, "resimulate_with_overrides", lambda *a, **k: None)
+
+
 def build(*args):
-    """What the spawned interpreter runs: the same grid, then the real build."""
+    """What the spawned interpreter runs: the same changes, then the real build."""
     from world.build_process import _build
-    _shrink(setattr, int(os.environ[WORKSHOP]))
+    if os.environ.get(NO_REBUILD):
+        _skip_rebuild(setattr)
+    if os.environ.get(WORKSHOP):
+        _shrink(setattr, int(os.environ[WORKSHOP]))
     if os.environ.get(REGION):
         from world.region_maps import DETAIL_LEVELS
         DETAIL_LEVELS["standard"] = int(os.environ[REGION])
@@ -47,3 +56,11 @@ def install_region(monkeypatch, cells):
     from world import region_maps
     monkeypatch.setenv(REGION, str(cells))
     monkeypatch.setitem(region_maps.DETAIL_LEVELS, "standard", cells)
+
+
+def install_no_rebuild(monkeypatch):
+    """The simulation after an edit or a restore is left out."""
+    from world import build_process
+    monkeypatch.setenv(NO_REBUILD, "1")
+    _skip_rebuild(monkeypatch.setattr)
+    monkeypatch.setattr(build_process, "_build", build)

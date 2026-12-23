@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import shrunken_grid
 from browser_helpers import wait_until
 
 import pytest
@@ -15,7 +16,6 @@ pytestmark = pytest.mark.e2e
 
 def test_an_earlier_revision_written_before_the_store_restores(recovery_page, monkeypatch):
     from world import manifest as mf
-    import world.override as override
 
     page = recovery_page.page
     world = recovery_page.server.data_root / "worlds" / "world_recovery_fixture"
@@ -40,7 +40,7 @@ def test_an_earlier_revision_written_before_the_store_restores(recovery_page, mo
 
     # The rebuild after a restore is the ordinary pipeline, not under test
     # here; the restored files are.
-    monkeypatch.setattr(override, "resimulate_with_overrides", lambda *a, **k: None)
+    shrunken_grid.install_no_rebuild(monkeypatch)
     recovery_page.reload()
     page.get_by_role("button", name="Open Recovery Test World", exact=True).click()
     page.locator("#world-dashboard .eyebrow[data-active-revision='r0002']").wait_for(state="attached")
@@ -56,6 +56,8 @@ def test_an_earlier_revision_written_before_the_store_restores(recovery_page, mo
 
     wait_until(lambda: revision_kinds()[-1:] == ["restore"],
                lambda: f"The restore (revisions: {revision_kinds()})", timeout=60)
+    # The build runs in a process of its own and ends after the restore is saved.
+    page.wait_for_function("() => !state.isGenerating", timeout=60000)
     kinds = revision_kinds()
     assert kinds[-2] == "pre_restore"
     for name, data in baseline.items():
