@@ -347,7 +347,8 @@ def build_world_records(world_dir: str, world_id: str,
             reference="domestication")
 
     chronicle = _json(os.path.join(world_dir, "historical_map.json"), {}) or {}
-    for era in _rows(chronicle.get("eras")):
+    from .history_years import reader_eras
+    for era in reader_eras(world_dir, _rows(chronicle.get("eras"))):
         add("era", era.get("title"), _text(era.get("summary"), 600),
             reference="chronicle")
         for event in _rows(era.get("events")):

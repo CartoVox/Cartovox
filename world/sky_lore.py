@@ -151,7 +151,7 @@ def _culture_rows(world_dir: str) -> List[Dict[str, Any]]:
 def _links(world_dir: str) -> Dict[str, List[Dict[str, Any]]]:
     """The faiths (lore ids) and Chronicle events (event ids) a lore may name."""
     root = os.path.realpath(world_dir)
-    return _held(_LINKS, root, _stamps(root, ("world_lore.json", "historical_map.json")),
+    return _held(_LINKS, root, _stamps(root, ("world_lore.json", "historical_map.json", "calendar_eras.json")),
                  lambda: {"faiths": _faith_rows(root), "events": _event_rows(root)})
 
 
@@ -167,8 +167,9 @@ def _faith_rows(world_dir: str) -> List[Dict[str, str]]:
 
 def _event_rows(world_dir: str) -> List[Dict[str, Any]]:
     from .historical_maps import chronicle_eras
+    from .history_years import reader_eras
     try:
-        _line, eras = chronicle_eras(world_dir)
+        eras = reader_eras(world_dir, chronicle_eras(world_dir)[1])
     except (OSError, ValueError, KeyError, TypeError):
         return []
     out = []

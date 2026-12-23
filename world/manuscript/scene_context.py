@@ -482,7 +482,9 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
         if known.get('presence') == 'absent':
             prose.append('This settlement did not stand in the selected year.')
         if known.get('realm'):
-            prose.append(f"{entry['name']} lies in {known['realm']} in year {historical.year}.")
+            from ..calendar_eras import label, load as load_reckoning
+            prose.append(f"{entry['name']} lies in {known['realm']} in year "
+                         f"{label(load_reckoning(world_dir), historical.year)}.")
     elif entry["kind"] == "cities":
         fid = entry["id"].split(":", 1)[1]
         realm_fid = world.settlement_realms.get(fid)

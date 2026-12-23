@@ -39,6 +39,7 @@ from .history_eras import build_timeline, owners_at, realm_colour, realms_at, to
 from .history_ground import (FINGERPRINT_VERSION, build_ground, fingerprint, geometry, read_world, saved_fingerprint,
                              within_rim)
 from .history_health import history_health
+from .history_years import ERA_FIELDS, PIN_FIELDS, settle, written
 from .history_pins import KINDS as PIN_KINDS, load_pins, pins_digest, save_pins
 from .manifest import atomic_write_json, read_json
 
@@ -293,7 +294,10 @@ def world_suitability(ground) -> np.ndarray:
 
 def chronicle_event(event: Mapping[str, Any]) -> Dict[str, Any]:
     from .historical_maps import EVENT_TYPES
-    return {
+    from .history_years import EVENT_FIELDS, KEY
+    dated = {"title": event[KEY]["title"]} if "title" in (event.get(KEY) or {}) else {}
+    return settle({
+        **({KEY: dated} if dated else {}),
         "id": "lh_" + event["id"], "type": event["type"], "title": event["title"],
         "description": ev.describe(event), "participants": event.get("participants") or [],
         "geometry": event.get("geometry") or {"type": "point", "coordinates": []},
@@ -310,7 +314,7 @@ def chronicle_event(event: Mapping[str, Any]) -> Dict[str, Any]:
         # to war, the lost war that divided it.
         "led_from": list(dict.fromkeys("lh_" + str(cited) for row in event.get("causes") or []
                                        for cited in row.get("events") or []))[:12],
-    }
+    }, EVENT_FIELDS)
 
 
 def chronicle_rows(events: Sequence[Mapping[str, Any]]) -> List[Mapping[str, Any]]:
@@ -342,7 +346,7 @@ def _listed(items: Sequence[str]) -> str:
 
 def _span(row: Mapping[str, Any]) -> str:
     last = int(row.get("end_year") or row["year"] + 1) - 1
-    return f"{row['year']}" if last <= row["year"] else f"{row['year']}–{last}"
+    return ev.dated_span(row["year"], max(int(row["year"]), last))
 
 
 def untold_era_summary(tempo: str, count: int) -> str:
@@ -363,7 +367,7 @@ def era_story(events: Sequence[Mapping[str, Any]], run: Mapping[str, Any], start
 
     ``events`` are all the run's events of the era, told or not. Returns the
     candidate titles, best first (the caller keeps eras' titles distinct),
-    and the summary's sentences. Read only from the run's own log and realms.
+    and the summary's sentences, their years marked (world/history_years.py). Read only from the run's own log and realms.
     """
     realms = {row["id"]: row for row in run.get("realms") or []}
     name = lambda rid: realms.get(rid, {}).get("name") or str(rid)  # noqa: E731
@@ -422,16 +426,16 @@ def era_story(events: Sequence[Mapping[str, Any]], run: Mapping[str, Any], start
         lines.append(line + ".")
     if fallen:
         titles.append(f"the fall of {fallen[0][2]}")
-        lines.append("Fell: " + _listed([f"{realm} ({f'to {winner}, ' if winner else ''}{year})"
+        lines.append("Fell: " + _listed([f"{realm} ({f'to {winner}, ' if winner else ''}{ev.dated(year)})"
                                           for _, year, realm, winner in fallen]) + ".")
     for parent, count in sorted(broken.items(), key=lambda item: (-item[1], item[0])):
         if count >= 2:
             titles.append(f"the breaking of {parent}")
         break
     if risen:
-        lines.append("Broke away: " + _listed([f"{realm} from {parent} ({year})" for year, realm, parent in risen]) + ".")
+        lines.append("Broke away: " + _listed([f"{realm} from {parent} ({ev.dated(year)})" for year, realm, parent in risen]) + ".")
     for row in plagues:
-        lines.append(f"{row['title']} ({_span(row)}): {row.get('consequence') or 'a plague'}".rstrip(".") + ".")
+        lines.append(f"{row['title']} ({_span(row)}): {written(row, 'consequence') or 'a plague'}".rstrip(".") + ".")
     if famines:
         worst = max(famines, key=lambda row: (float(row.get("deaths") or 0.0), -int(row["year"])))
         killed = f"killed {ev.people(float(worst.get('deaths') or 0.0))}."
@@ -517,13 +521,13 @@ def merge_run_events(data: Mapping[str, Any], run: Mapping[str, Any], pins_doc: 
         events = events[:400]
         story = era_story([row for row in run["events"] if era_start <= row["year"] <= era_end],
                           run, era_start, era_end)
-        new_eras.append({
+        new_eras.append(settle({
             "id": f"{era_prefix}{era_start}", "title": _era_title(story, era_start, era_end, used_titles),
             "year_label": f"{era_start}–{era_end}", "start_year": era_start, "end_year": era_end + 1,
             # The era's story; an era with none to tell says where it came from.
             "summary": " ".join(story["lines"]) or untold_era_summary(params["tempo"], len(mine)),
             "order": order_base + k, "events": events,
-        })
+        }, ERA_FIELDS))
     # An author's event whose years this run no longer covers keeps an era of its own.
     leftovers = [event for cid, event in kept_author.items() if cid not in placed_author]
     if leftovers:
@@ -611,7 +615,7 @@ def history_status(world_dir: str) -> Dict[str, Any]:
     pins_doc = load_pins(world_dir)
     realms = _realm_ids(world_dir)
     towns = _settlement_names(world_dir)
-    pins = [{**pin, "text": describe(pin, realms, towns)} for pin in pins_doc["pins"]]
+    pins = [settle({**pin, "text": describe(pin, realms, towns)}, PIN_FIELDS) for pin in pins_doc["pins"]]
     run = read_json(os.path.join(world_dir, RUN_FILE), None)
     out: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION, "has_run": False, "pins": pins,

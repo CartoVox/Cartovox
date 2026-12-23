@@ -372,6 +372,7 @@ def _chronicle_stamp(world_dir: str) -> Any:
 def _chronicle_records(world_dir: str) -> List[Optional[Dict[str, Any]]]:
     from .calendar_eras import era_label, era_title, label, load as load_reckoning
     from .historical_maps import HISTORY_FILE, _lines
+    from .history_years import reader_eras
     from .manifest import read_json
     raw = read_json(os.path.join(world_dir, HISTORY_FILE), {}) or {}
     lines, _skipped = _lines(raw if isinstance(raw, Mapping) else {})
@@ -380,7 +381,7 @@ def _chronicle_records(world_dir: str) -> List[Optional[Dict[str, Any]]]:
     out = []
     for line in lines:
         branch = line["id"]
-        for era in line["eras"]:
+        for era in reader_eras(world_dir, line["eras"]):
             title = era.get("title") if reckoning is None else era_title(reckoning, era.get("title") or "")
             years = era.get("year_label")
             if reckoning is not None and years and years != "Undated":

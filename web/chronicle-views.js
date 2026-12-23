@@ -38,13 +38,15 @@
       return age === null ? '' : t('{name}, aged {age}', {name, age});
     }).filter(Boolean).join(', ');
   }
+  // A sentence of a history record, its years in the world's calendar.
+  const told = (row, field) => globalThis.AtlasWorldCalendar?.told?.(row, field) ?? String(row?.[field] ?? '');
   function rows(eras = [], query = '') {
     const search = query.trim().toLocaleLowerCase();
     return eras.flatMap(era => (era.events || []).map(event => ({event, era,
       start: finite(event.year) ? event.year : finite(era.start_year) ? era.start_year : null,
       end: finite(event.end_year) ? event.end_year : null,
       inherited: !finite(event.year) && finite(era.start_year)})))
-      .filter(row => !search || [row.event.title, row.era.title, row.event.type,
+      .filter(row => !search || [row.event.title, told(row.event, 'title'), row.era.title, row.event.type,
         ...(row.event.participants || [])].join(' ').toLocaleLowerCase().includes(search))
       .sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity)
         || (a.event.day_of_year ?? Infinity) - (b.event.day_of_year ?? Infinity)
@@ -78,7 +80,7 @@
     const provenance = esc(status.startsWith('generated_') ? t('Suggested') : status === 'measured_foundation' ? t('Measured') : t('Canon'));
     const ages = participantAges(row);
     const keys = movable ? ' aria-keyshortcuts="ArrowLeft ArrowRight"' : '';
-    return `<div class="date-event-entry"><button type="button" class="date-event" data-tip="Read this event, or edit it while Edit is open." data-chronicle-edit-event="${esc(row.event.id)}"${keys}><strong>${esc(row.event.title)}</strong><small>${esc(date(row))} · ${esc(eraTitle(row.era.title))} · ${provenance}</small>${ages ? `<small class="date-event-ages">${esc(ages)}</small>` : ''}</button><button type="button" class="text-btn chronicle-connect-event" data-tip="Read the places and writing linked to this event." data-chronicle-connect-event="${esc(row.event.id)}" aria-label="${esc(t('Places and writing for {title}', {title: row.event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></div>`;
+    return `<div class="date-event-entry"><button type="button" class="date-event" data-tip="Read this event, or edit it while Edit is open." data-chronicle-edit-event="${esc(row.event.id)}"${keys}><strong>${esc(told(row.event, 'title'))}</strong><small>${esc(date(row))} · ${esc(eraTitle(row.era.title))} · ${provenance}</small>${ages ? `<small class="date-event-ages">${esc(ages)}</small>` : ''}</button><button type="button" class="text-btn chronicle-connect-event" data-tip="Read the places and writing linked to this event." data-chronicle-connect-event="${esc(row.event.id)}" aria-label="${esc(t('Places and writing for {title}', {title: told(row.event, 'title')}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></div>`;
   }
   function timeline(list) {
     if (!list.length) return '<p class="side-note" data-i18n="No matching events. Add an event in the Chronicle editor.">No matching events. Add an event in the Chronicle editor.</p>';
@@ -121,11 +123,11 @@
     const at = year => (year - min) / (max - min) * 100;
     const plotted = shown.map(person => {
       const end = Number.isInteger(person.died) ? person.died : max;
-      const dots = touches(person).map(row => `<i class="lifeline-event" style="left:${at(row.start)}%" title="${esc(t('{name}, aged {age}', {name: row.event.title, age: ageIn(person, row.start) ?? '—'}))}"></i>`)
+      const dots = touches(person).map(row => `<i class="lifeline-event" style="left:${at(row.start)}%" title="${esc(t('{name}, aged {age}', {name: told(row.event, 'title'), age: ageIn(person, row.start) ?? '—'}))}"></i>`)
         .concat(scenes(person).map(scene => `<i class="lifeline-scene" style="left:${at(scene.year)}%" title="${esc(t('{name}, aged {age}', {name: scene.title || scene.chapter_title, age: ageIn(person, scene.year) ?? '—'}))}"></i>`)).join('');
       const span = Number.isInteger(person.died) ? t('Year {start}–{end}', {start: person.born, end: person.died}) : t('Born year {year}', {year: person.born});
       // The bar is drawn for the eye; a screen reader hears its dots' words.
-      const heard = touches(person).map(row => t('{name}, aged {age}', {name: row.event.title, age: ageIn(person, row.start) ?? '—'}))
+      const heard = touches(person).map(row => t('{name}, aged {age}', {name: told(row.event, 'title'), age: ageIn(person, row.start) ?? '—'}))
         .concat(scenes(person).map(scene => t('{name}, aged {age}', {name: scene.title || scene.chapter_title, age: ageIn(person, scene.year) ?? '—'})));
       const roles = {parents: t('Parents'), children: t('Children'), spouses: t('Partners'), siblings: t('Brothers and sisters')};
       const family = (person.family || []).map(link => [roles[link.role], link.name,

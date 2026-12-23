@@ -11,7 +11,7 @@ import re
 import time
 from typing import Any, Dict, List, Mapping, Optional
 
-from . import annotations as anno
+from . import annotations as anno, history_years
 from .lore_map import build_lore_overlay
 from .manifest import atomic_write_json, read_json
 from .ui_text import Text
@@ -109,6 +109,15 @@ def _geometry(value: Mapping[str, Any] | None,
     return {"type": kind, "coordinates": points}
 
 
+def _dated(record: Dict[str, Any], value: Mapping[str, Any], fields: tuple) -> Dict[str, Any]:
+    """``record`` with the marks of the history years in its sentences
+    (world/history_years.py), when what was sent has any."""
+    marks = history_years.clean(value.get(history_years.KEY), fields)
+    if marks:
+        record[history_years.KEY] = marks
+    return record
+
+
 def _measured_evidence(value: Any) -> list[Dict[str, str]]:
     """Keep a small, presentation-safe evidence bundle with a proposal."""
     output = []
@@ -119,11 +128,11 @@ def _measured_evidence(value: Any) -> list[Dict[str, str]]:
         measured = _presentation_text(row.get("value"), 500)
         if not measured:
             continue
-        output.append({
+        output.append(_dated({
             "label": label or "Evidence",
             "value": measured,
             "source": _text(row.get("source"), 180),
-        })
+        }, row, history_years.CAUSE_FIELDS))
         if len(output) >= 12:
             break
     return output
@@ -214,7 +223,7 @@ def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
         event["player_visible"] = False
     if str(value.get("visibility") or "").strip().lower() in ("hidden", "gm", "gm_only", "private"):
         event["hidden"] = True
-    return event
+    return _dated(event, value, history_years.EVENT_FIELDS)
 
 
 def _normalise_era(value: Mapping[str, Any], order: int) -> Dict[str, Any]:
@@ -242,7 +251,7 @@ def _normalise_era(value: Mapping[str, Any], order: int) -> Dict[str, Any]:
             era[key] = True
     if value.get("player_visible") is False:
         era["player_visible"] = False
-    return era
+    return _dated(era, value, history_years.ERA_FIELDS)
 
 
 #: Words that type a Chronicle event, matched from the start of a word so a
@@ -1124,7 +1133,11 @@ def _apply_command(world_dir: str, data: Dict[str, Any], action: str,
         era = _find_era(data, _text(command.get("era_id") or data.get("active_era_id"), 100))
         if action == "update_era":
             merged = {**era, **copy.deepcopy(dict(command.get("updates") or {}))}
-            era.update(_normalise_era(merged, era["order"]))
+            saved = _normalise_era(merged, era["order"])
+            # The years its story tells stay marked through the author's edit.
+            history_years.carry(saved, era, history_years.ERA_FIELDS)
+            era.pop(history_years.KEY, None)
+            era.update(saved)
         elif action == "save_event":
             from .historical_state import freeze_routes, state_changes
             raw_event = command.get("event") or {}
@@ -1145,6 +1158,7 @@ def _apply_command(world_dir: str, data: Dict[str, Any], action: str,
                     raise ValueError(Text("This era is full. Add the event to another era."))
                 era["events"].append(event)
             else:
+                history_years.carry(event, era["events"][at], history_years.EVENT_FIELDS)
                 era["events"][at] = event
         elif action == "order_events":
             # The era's events in the author's order: the same events, each

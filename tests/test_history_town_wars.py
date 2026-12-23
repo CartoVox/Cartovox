@@ -7,6 +7,7 @@ import pytest
 from tests import living_history_world as fixture
 from world.history_engine import Engine, RunParams
 from world.history_ground import build_ground, read_world
+from world.history_years import plain
 from world.history_pins import normalise_pin
 
 
@@ -42,8 +43,8 @@ def test_local_loss_follows_the_parcel_after_a_conqueror_changes_its_owner():
     expected = [(5, 'the taking of this province by B in year 5', 'local')]
     # Neither the old realm's two loss notes nor the current owner's lack of
     # loss notes can change the independently recorded local event identity.
-    assert model._town_shock_records(0, 1, 10) == expected
-    assert model._town_shock_records(1, 1, 10) == expected
+    assert plain(model._town_shock_records(0, 1, 10)) == expected
+    assert plain(model._town_shock_records(1, 1, 10)) == expected
 
 
 def test_distinct_actual_wars_in_the_same_year_are_not_text_deduplicated():
@@ -52,7 +53,7 @@ def test_distinct_actual_wars_in_the_same_year_are_not_text_deduplicated():
         recorded_war('back', 5, [[1, 'realm_b', 'realm_a']], winner='realm_a', loser='realm_b'),
         recorded_war('out-again', 5, [[1, 'realm_a', 'realm_b']]),
     ])
-    assert model._town_shock_records(0, 1, 10) == [
+    assert plain(model._town_shock_records(0, 1, 10)) == [
         (5, 'the taking of this province by B in year 5', 'out'),
         (5, 'the taking of this province by A in year 5', 'back'),
         (5, 'the taking of this province by B in year 5', 'out-again'),
@@ -63,7 +64,7 @@ def test_duplicate_records_of_one_actual_event_are_cited_once_by_identity():
     local = recorded_war('local', 5, [[1, 'realm_a', 'realm_b']])
     distinct = recorded_war('distinct', 5, [[1, 'realm_a', 'realm_b']])
     model = scenario([local, copy.deepcopy(local), distinct])
-    assert model._town_shock_records(0, 1, 10) == [
+    assert plain(model._town_shock_records(0, 1, 10)) == [
         (5, 'the taking of this province by B in year 5', 'local'),
         (5, 'the taking of this province by B in year 5', 'distinct'),
     ]
@@ -131,7 +132,7 @@ def test_actual_fight_carrying_a_protective_pin_still_has_local_war_context(monk
     assert event['parcels'] == [[p, 'realm_2', 'realm_1']]
     assert event.get('transfer_origin') != 'authored_realm_end'
     assert model.pop[p] == pytest.approx(before * .96)
-    assert model._town_shock_records(0, p, 10) == [
+    assert plain(model._town_shock_records(0, p, 10)) == [
         (5, 'the taking of this province by Realm 1 in year 5', event['id']),
     ]
 

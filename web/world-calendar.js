@@ -113,6 +113,56 @@
     return `Years ${span(Number(match[1]), Number(match[2]), list)}${match[3] || ''}`;
   }
 
+  /* The years inside a history's sentences ("the failed harvest of 96").
+     The run marks which numbers of a sentence are years as it writes them
+     and keeps them beside it (`dated`, world/history_years.py, the same
+     rules): {title: {"96": {at: [0], of: 1}}}. A sentence with no marks, or
+     read with no calendar, is shown exactly as it was saved. */
+  const NUMBERS = /-?[0-9]+(?:[.,][0-9]+)*/g;
+  function numbersIn(text) {
+    return [...text.matchAll(NUMBERS)].map(match => {
+      const joined = match[0][0] === '-' && match.index > 0 && /[\p{L}\p{N})]/u.test(text[match.index - 1]);
+      return joined ? {at: match.index + 1, number: match[0].slice(1)} : {at: match.index, number: match[0]};
+    });
+  }
+  function yearsIn(text, marks) {
+    const found = numbersIn(text);
+    const count = new Map();
+    for (const {number} of found) count.set(number, (count.get(number) || 0) + 1);
+    const seen = new Map();
+    return found.filter(({number}) => {
+      const index = seen.get(number) || 0;
+      seen.set(number, index + 1);
+      const row = Object.hasOwn(marks, number) ? marks[number] : null;
+      if (!row || !Array.isArray(row.at) || !/^-?[0-9]{1,9}$/.test(number)) return false;
+      const have = count.get(number);
+      return have === row.of ? row.at.includes(index) : have < row.of && row.at.length === row.of;
+    });
+  }
+  function prose(value, marks, list = eras()) {
+    const text = String(value ?? '');
+    if (!list.length || !marks || typeof marks !== 'object') return text;
+    const places = yearsIn(text, marks);
+    let out = '';
+    let last = 0;
+    for (let index = 0; index < places.length; index += 1) {
+      const {at, number} = places[index];
+      let end = at + number.length;
+      let said = year(Number(number), list);
+      const next = places[index + 1];
+      if (next && text.slice(end, next.at) === '–') {
+        said = span(Number(number), Number(next.number), list);
+        end = next.at + next.number.length;
+        index += 1;
+      }
+      out += text.slice(last, at) + said;
+      last = end;
+    }
+    return out + text.slice(last);
+  }
+  /* One sentence of a history record (its `title`, `description`, ...). */
+  const told = (row, field) => prose(row?.[field], row?.dated?.[field]);
+
   async function save(worldId, list, base) {
     const response = await root.fetch(`/api/worlds/${encodeURIComponent(worldId)}/history/calendar`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
@@ -253,7 +303,7 @@
     if (box?.open) box.dispatchEvent(new root.Event('toggle'));
   });
 
-  const api = { EVENT, load, eras, year, span, eraLabel, eraTitle, save, mountEditor, _set(value) { held = { worldId: activeWorld(), updated_at: null, ...value }; } };
+  const api = { EVENT, load, eras, year, span, eraLabel, eraTitle, prose, told, save, mountEditor, _set(value) { held = { worldId: activeWorld(), updated_at: null, ...value }; } };
   root.AtlasWorldCalendar = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 }(typeof window !== 'undefined' ? window : globalThis));

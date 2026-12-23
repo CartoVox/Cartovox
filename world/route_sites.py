@@ -363,7 +363,8 @@ def _battlefields(world_dir: str) -> List[Dict[str, Any]]:
     except (KeyError, TypeError, ValueError):
         lines = []
     # The canon line is first; a branch's wars are its own what-if.
-    for era in (lines[0]["eras"] if lines else []):
+    from .history_years import reader_eras
+    for era in reader_eras(world_dir, lines[0]["eras"] if lines else []):
         for event in era.get("events") or []:
             geometry = event.get("geometry") or {}
             if event.get("type") != "war" or str(geometry.get("type") or "").lower() != "point":
@@ -539,7 +540,8 @@ def _hoards(world_dir: str, features: Sequence[Mapping[str, Any]]) -> List[Dict[
         lines = []
     # The canon line's events that end a town: by its state change, or by
     # the places it names as ended (world/historical_maps.py).
-    for era in (lines[0]["eras"] if lines else []):
+    from .history_years import reader_eras
+    for era in reader_eras(world_dir, lines[0]["eras"] if lines else []):
         for event in era.get("events") or []:
             geometry = event.get("geometry") or {}
             ended = [(str(change.get("target_id") or "").split(":")[-1], change.get("name"))

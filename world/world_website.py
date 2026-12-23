@@ -211,17 +211,22 @@ def _timeline_events(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> L
     events = list(owm._timeline(world_dir, None))
     seen = {(e.get("date", ""), e.get("title", "")).lower() if False else (str(e.get("date", "")).lower(), str(e.get("title", "")).lower()) for e in events}
     chronicle = read_json(os.path.join(world_dir, "historical_map.json"), {}) or {}
+    from .calendar_eras import era_title as titled, label, load as load_reckoning
+    from .history_years import reader_era
+    # The history's years as the world's calendar writes them; unset, as counted.
+    reckoning = load_reckoning(world_dir)
     for era in chronicle.get("eras") or ():
         if not isinstance(era, Mapping):
             continue
-        era_title = str(era.get("title") or era.get("name") or "")
+        era = reader_era(era, reckoning)
+        era_title = titled(reckoning, era.get("title") or era.get("name") or "")
         for ev in era.get("events") or ():
             if not isinstance(ev, Mapping):
                 continue
             title = str(ev.get("title") or ev.get("event") or "").strip()
             if not title:
                 continue
-            date = str(ev.get("year") if ev.get("year") is not None else ev.get("date") or "")
+            date = label(reckoning, ev["year"]) if ev.get("year") is not None else str(ev.get("date") or "")
             key = (date.lower(), title.lower())
             if key in seen:
                 continue

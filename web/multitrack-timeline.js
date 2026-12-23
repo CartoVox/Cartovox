@@ -35,6 +35,21 @@
   const calendar = () => globalThis.AtlasWorldCalendar;
   const calendarYear = year => calendar()?.year?.(year) ?? year;
 
+  function inCalendar(body) {
+    const told = calendar()?.told;
+    if (!told) return body;
+    const row = (item, field) => (item.dated?.[field] ? { ...item, [field]: told(item, field) } : item);
+    return {
+      ...body,
+      items: (body.items || []).map(item => {
+        const said = row(item, 'title');
+        return said.kind === 'event' && said.subtitle
+          ? { ...said, subtitle: calendar().eraTitle?.(said.subtitle) ?? said.subtitle } : said;
+      }),
+      impossibilities: (body.impossibilities || []).map(issue => row(issue, 'message')),
+    };
+  }
+
   /* An axis tick: "Y200" (or "1204 TA" in the world's calendar), with its
      month or day when zoomed close. */
   function formatAxisTick(year, spanYears, yearDays, written = calendarYear) {
@@ -169,6 +184,9 @@
     const issuesList = doc.getElementById('mt-impossibilities');
     const statusEl = doc.getElementById('mt-status');
 
+    // What the server answered, and the same with every year its sentences
+    // name in the world's calendar, made again when that changes.
+    let answer = null;
     let data = { swimlanes: [], scales: [], year_days: 365, span: { min_year: 0, max_year: 100 }, items: [], links: [], impossibilities: [] };
     let enabledLanes = new Set(['realms', 'wars', 'characters', 'faiths', 'chapters', 'cities']);
     let viewStart = 0;
@@ -527,7 +545,8 @@
         await calendarRead;
         if (version !== loadVersion || activeWorldId() !== worldId) return;
         if (!res.ok) throw new Error(body.error || t('Could not load timeline.'));
-        data = globalThis.AtlasInterfaceLanguage?.sayAll?.(body) ?? body;
+        answer = globalThis.AtlasInterfaceLanguage?.sayAll?.(body) ?? body;
+        data = inCalendar(answer);
         if (!(data.items || []).some(row => row.id === selectedId)) selectedId = '';
         renderLaneToggles();
         syncLinkSelectors();
@@ -558,7 +577,8 @@
         });
         const body = await res.json();
         if (!res.ok) throw new Error(body.error || t('Could not save causal link.'));
-        data = globalThis.AtlasInterfaceLanguage?.sayAll?.(body) ?? body;
+        answer = globalThis.AtlasInterfaceLanguage?.sayAll?.(body) ?? body;
+        data = inCalendar(answer);
         renderIssues();
         render();
         if (statusEl) statusEl.textContent = t('Causal link added.');
@@ -591,7 +611,13 @@
     svg?.addEventListener('click', event => { choose(event.target); });
     doc.defaultView?.addEventListener?.('resize', () => { resetWidths(); if (dialog.open) render(); });
     // An era renamed in the Chronicle redraws the open timeline's years.
-    doc.defaultView?.addEventListener?.('cartovox:world-calendar-changed', () => { resetWidths(); if (dialog.open) render(); });
+    doc.defaultView?.addEventListener?.('cartovox:world-calendar-changed', () => {
+      resetWidths();
+      if (answer) data = inCalendar(answer);
+      if (!dialog.open) return;
+      if (answer) { syncLinkSelectors(); renderIssues(); }
+      render();
+    });
     svg?.addEventListener('keydown', event => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       if (choose(event.target)) event.preventDefault();

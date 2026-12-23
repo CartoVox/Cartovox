@@ -1644,7 +1644,7 @@
         const chip = make('span', 'map-timeline-event');
         const swatch = make('i');
         swatch.style.setProperty('--event-colour', row.event.colour || '#e4b85f');
-        chip.append(swatch, make('span', null, { text: row.event.title || row.event.type || 'Event' }));
+        chip.append(swatch, make('span', null, { text: win.AtlasWorldCalendar?.told?.(row.event, 'title') || row.event.title || row.event.type || 'Event' }));
         legend.appendChild(chip);
       });
     }

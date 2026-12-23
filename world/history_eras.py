@@ -234,6 +234,7 @@ def trace_border(world_dir: str, run: Mapping[str, Any], eras: Mapping[str, Any]
             return trace_border(world_dir, run, eras, labels, lon, lat, year,
                                 geography_current=geography_current)
     from .history_ground import gc_km
+    from .history_years import KEY, settle, year as dated
 
     timeline = eras["owners"]
     realms = eras["realms"]
@@ -273,8 +274,9 @@ def trace_border(world_dir: str, run: Mapping[str, Any], eras: Mapping[str, Any]
     if invalid_geometry:
         return {"found": False, "message": "The saved border geometry cannot be measured; rerun history to rebuild it."}
     if not candidates:
-        return {"found": False, "parcel": here, "owner": name(int(owner[here])),
-                "message": f"No border here in year {year}: {name(int(owner[here]))} holds all the ground around."}
+        return settle({"found": False, "parcel": here, "owner": name(int(owner[here])),
+                       "message": f"No border here in year {dated(year)}: {name(int(owner[here]))} holds all the "
+                                  "ground around."}, ("message",))
     distance, other, lines = min(candidates, key=lambda row: row[0])
     a_owner, b_owner = int(owner[here]), int(owner[other])
     by_change: Dict[Tuple[int, int], List[Mapping[str, Any]]] = {}
@@ -288,6 +290,7 @@ def trace_border(world_dir: str, run: Mapping[str, Any], eras: Mapping[str, Any]
                 entry = steps.setdefault(row["id"], {
                     "year": row["year"], "id": row["id"], "kind": row["kind"], "title": row["title"],
                     "causes": row.get("causes") or [], "consequence": row.get("consequence") or "",
+                    **({KEY: row[KEY]} if row.get(KEY) else {}),
                     "places": []})
                 entry["places"].append(f"{name(before)} → {name(after)}")
     ordered = sorted(steps.values(), key=lambda row: (-row["year"], row["id"]))
@@ -305,22 +308,22 @@ def trace_border(world_dir: str, run: Mapping[str, Any], eras: Mapping[str, Any]
                 bits.append(f"{name(index)}: {seat['name']}, {d:,.0f} km from this parcel centre by great-circle distance")
             else:
                 bits.append(f"{name(index)}: no starting capital location recorded" if index >= 0 else "unclaimed land")
-        origin = (f"At the start of the run (year {start_year}) this was already the line between "
+        origin = (f"At the start of the run (year {dated(start_year)}) this was already the line between "
                   f"{name(first_a)} and {name(first_b)} in the saved starting ownership. "
                   f"Starting capital evidence: {'; '.join(bits)}. The run does not record how this earlier border formed.")
     else:
         starting = f"held by {name(first_a)}" if first_a >= 0 else "unclaimed"
-        origin = (f"At the start of the run (year {start_year}) both sides were {starting}; the line was "
+        origin = (f"At the start of the run (year {dated(start_year)}) both sides were {starting}; the line was "
                   "drawn later, by the events above, along the edge between two provinces.")
     geography = (edge_geography(world_dir, labels, here, other, int(run.get("step") or 1), parcels)
                  if geography_current else {"text": "The line itself: terrain evidence is unavailable because the "
                      "current world cannot be verified against this run's starting inputs. The saved ownership events remain readable.",
                      "evidence": {"status": "unavailable", "reason": "starting inputs not verified"}})
-    return {
+    return settle({
         "found": True, "year": year,
         "border": {"a": {"index": a_owner, "name": name(a_owner)}, "b": {"index": b_owner, "name": name(b_owner)}},
         "parcels": [here, other], "distance_km": round(distance, 1), "edge": lines,
         "distance_basis": ("Shortest spherical distance to the saved border segments, using the run's planet radius."
                            if run.get("radius_km") else "Shortest spherical distance using the legacy 6371 km radius assumption."),
         "steps": ordered, "origin": origin, "geography": geography,
-    }
+    }, ("origin",))

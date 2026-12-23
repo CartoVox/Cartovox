@@ -690,6 +690,10 @@ def foundings(world_dir: str, culture: Mapping[str, Any],
     own |= {str(row.get("name") or "").casefold() for row in lore.get("realms") or []
             if isinstance(row, Mapping) and str(row.get("culture_name") or "") == str(culture.get("name") or "")}
     own.discard("")
+    # A history's years are written in the world's own reckoning.
+    from .calendar_eras import label, load as load_reckoning
+    from .history_years import told
+    reckoning = load_reckoning(world_dir)
     year = float(world_cal["year"]["days"])
     out = []
     for era in eras:
@@ -701,10 +705,11 @@ def foundings(world_dir: str, culture: Mapping[str, Any],
             if not own & {str(name).casefold() for name in event.get("participants") or []}:
                 continue
             when = event.get("year") if isinstance(event.get("year"), int) else era.get("start_year")
-            notes = (Text("Founded in year {year}: {title}.", year=when, title=event.get("title"))
-                     if isinstance(when, int) else Text("{title}.", title=event.get("title")))
+            title = told(event, "title", reckoning)
+            notes = (Text("Founded in year {year}: {title}.", year=label(reckoning, when), title=title)
+                     if isinstance(when, int) else Text("{title}.", title=title))
             row = {"id": f"festival_founding_{_text(event.get('id'), 60)}", "kind": "founding",
-                   "name": _text(f"Founding Day: {event.get('title')}", 80),
+                   "name": _text(f"Founding Day: {title}", 80),
                    "meaning": "", "day_of_year": round(float(day - 1), 3), "recurrence": "yearly",
                    "notes": notes, "generated": True, "source_event_id": _text(event.get("id"), 100)}
             said = messages(row, ("notes",))
@@ -939,7 +944,7 @@ _CACHE: Dict[tuple, Dict[str, Any]] = {}
 def _stamp(world_dir: str) -> tuple:
     parts = [os.path.realpath(world_dir)]
     for name in ("world_summary.json", "world_config.json", "world_data.npz", "world_lore.json",
-                 "world_brief.json", CALENDAR_FILE, "historical_map.json"):
+                 "world_brief.json", CALENDAR_FILE, "historical_map.json", "calendar_eras.json"):
         try:
             parts.append(os.stat(os.path.join(world_dir, name)).st_mtime_ns)
         except OSError:

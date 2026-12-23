@@ -670,7 +670,13 @@ class _World:
         """
         from .historical_maps import HISTORY_FILE
         path = os.path.join(self.dir, HISTORY_FILE)
-        return _filed_events(path, stat_stamp(path))
+        rows = _filed_events(path, stat_stamp(path))
+        if self.reckoning is None:
+            return rows
+        from .history_years import reader_era, reader_event
+        eras: Dict[int, Any] = {}
+        return [(eras.setdefault(id(era), reader_era({**era, "events": None}, self.reckoning)),
+                 reader_event(event, self.reckoning)) for era, event in rows]
 
     @cached_property
     def reckoning(self) -> Optional[dict]:
@@ -1495,7 +1501,7 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
                                "codex/characters", os.path.relpath(tag_file(root), root), "divisions.json", "lore_overrides.json",
                                "world_config.json", "world_features.geojson", "transport_source.json",
                                "walls.json", "canals.json", "dams.json", "own_regions.json", "sky_constellations.json",
-                               "sky_scenario.json", "world_brief.json", "historical_map.json",
+                               "sky_scenario.json", "world_brief.json", "historical_map.json", "calendar_eras.json",
                                "underworld_edits.json",
                                *(_region_peoples_file(*face) for face in (home, _back_home(root)) if face)))
     from .city_world import index_stamp as _city_stamp

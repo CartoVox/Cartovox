@@ -508,6 +508,14 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
         renamings = readings["renamings"] if "renamings" in readings else _renamings(world_dir)
     except Exception:  # noqa: BLE001 - nor renames anything
         renamings = []
+    # Every year a finding names is a history year, written in the world's
+    # own reckoning when the author set one (world/calendar_eras.py).
+    from ..calendar_eras import label as year_label, load as load_reckoning
+    reckoning = load_reckoning(world_dir)
+
+    def in_year(year: Any) -> str:
+        return year_label(reckoning, int(year))
+
     histories = readings.setdefault('histories', {
         'canon': (endings, renamings), 'generated-history': ({}, [])})
     if family in {None, "chronology", "travel"}:
@@ -546,7 +554,7 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
                 historical_place = place
                 if place and place.get('presence') == 'absent' and not endings.get(place['name'].casefold()):
                     issues.append(finding(scene['id'], label, 'gone',
-                        f"is set at {place['name']} in year {int(scene['year'])}, when that settlement did not stand in {temporal.metadata['branch_title']}.",
+                        f"is set at {place['name']} in year {in_year(scene['year'])}, when that settlement did not stand in {temporal.metadata['branch_title']}.",
                         world=temporal.metadata['note'], subjects=[place['name']]))
         if family in {None, "climate"} and day is not None and entry is not None and entry.get("lat") is not None:
             text = segments.get(scene["id"], "")
@@ -622,8 +630,8 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
                            else f"it links {person['name']}, who ")
                     issues.append(finding(
                         scene["id"], label, "death",
-                        f"is set in year {int(scene['year'])} but {who}died in year {person['died']}.",
-                        quote=person["name"], world=f"{person['name']} died in year {person['died']}.",
+                        f"is set in year {in_year(scene['year'])} but {who}died in year {in_year(person['died'])}.",
+                        quote=person["name"], world=f"{person['name']} died in year {in_year(person['died'])}.",
                         subjects=[person["name"]]))
                 if scene.get("year") is None or person["born"] is None:
                     continue
@@ -632,8 +640,8 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
                            else f"it links {person['name']}, who is")
                     issues.append(finding(
                         scene["id"], label, "birth",
-                        f"is set in year {int(scene['year'])} but {who} not born until year {person['born']}.",
-                        quote=person["name"], world=f"{person['name']} is born in year {person['born']}.",
+                        f"is set in year {in_year(scene['year'])} but {who} not born until year {in_year(person['born'])}.",
+                        quote=person["name"], world=f"{person['name']} is born in year {in_year(person['born'])}.",
                         subjects=[person["name"]]))
         if family in {None, "history"} and scene.get("year") is not None and endings:
             # A place the Chronicle says was destroyed, as the scene's own
@@ -646,9 +654,9 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
                 if ended and scene["year"] >= ended["year"]:
                     issues.append(finding(
                         scene["id"], label, "gone",
-                        f"is set in year {int(scene['year'])} at or about {place}, which "
-                        f"{ended['title']} ended in year {ended['year']}.",
-                        quote=place, world=f"{ended['title']} ended {place} in year {ended['year']}.",
+                        f"is set in year {in_year(scene['year'])} at or about {place}, which "
+                        f"{ended['title']} ended in year {in_year(ended['year'])}.",
+                        quote=place, world=f"{ended['title']} ended {place} in year {in_year(ended['year'])}.",
                         subjects=[place]))
         if family in {None, "history"} and scene.get("year") is not None and renamings:
             # A name the Chronicle gives a place in a later year, already
@@ -659,18 +667,26 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
                 if scene["year"] < renaming["year"] and said:
                     issues.append(finding(
                         scene["id"], label, "later-name",
-                        f"is set in year {int(scene['year'])} but says {renaming['to']}, a name "
-                        f"{renaming['from']} took only in year {renaming['year']} ({renaming['title']}).",
+                        f"is set in year {in_year(scene['year'])} but says {renaming['to']}, a name "
+                        f"{renaming['from']} took only in year {in_year(renaming['year'])} ({renaming['title']}).",
                         quote=said.group(0), excerpt=excerpt(text, said.start(), said.end()),
-                        world=f"{renaming['from']} took the name {renaming['to']} in year {renaming['year']}.",
+                        world=f"{renaming['from']} took the name {renaming['to']} in year {in_year(renaming['year'])}.",
                         subjects=[renaming["to"]], claims=(renaming["from"], "name", "called")))
     return issues
 
 
+def _told_eras(world_dir: str, branch: str) -> tuple[str, list]:
+    """A branch's eras as a finding quotes them: the history years in their
+    sentences written in the world's calendar."""
+    from ..historical_maps import chronicle_eras
+    from ..history_years import reader_eras
+    line, eras = chronicle_eras(world_dir, branch=branch)
+    return line, reader_eras(world_dir, eras)
+
+
 def _history_changes(world_dir: str, *, branch='canon'):
     """Read a branch once for both kinds of dated place changes."""
-    from ..historical_maps import chronicle_eras
-    chronicle = chronicle_eras(world_dir, branch=branch)
+    chronicle = _told_eras(world_dir, branch)
     return (_endings(world_dir, branch=branch, chronicle=chronicle),
             _renamings(world_dir, branch=branch, chronicle=chronicle))
 
@@ -679,9 +695,8 @@ def _renamings(world_dir: str, *, branch='canon', chronicle=None) -> list[dict[s
     """Names the canon Chronicle changes (an event's ``renames``), each with its year.
 
     A name given more than once counts from the first year it was given."""
-    from ..historical_maps import chronicle_eras
     first: dict[str, dict[str, Any]] = {}
-    line, eras = chronicle if chronicle is not None else chronicle_eras(world_dir, branch=branch)
+    line, eras = chronicle if chronicle is not None else _told_eras(world_dir, branch)
     if line != branch:
         raise ValueError('This scene history branch no longer exists')
     for era in eras:
@@ -728,9 +743,8 @@ def _dated_names(world_dir: str) -> list[dict[str, Any]]:
 
 def _endings(world_dir: str, *, branch='canon', chronicle=None) -> dict[str, dict[str, Any]]:
     """Places the canon Chronicle ends (an event's ``ends``), by folded name, with the year."""
-    from ..historical_maps import chronicle_eras
     out: dict[str, dict[str, Any]] = {}
-    line, eras = chronicle if chronicle is not None else chronicle_eras(world_dir, branch=branch)
+    line, eras = chronicle if chronicle is not None else _told_eras(world_dir, branch)
     if line != branch:
         raise ValueError('This scene history branch no longer exists')
     for era in eras:
