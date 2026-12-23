@@ -275,5 +275,63 @@ class WorldTests(unittest.TestCase):
         self.assertIs(ce.cached_model(self.world), first)
 
 
+def _shape_words(result):
+    said = [str(result.get("method") or "")]
+    said.extend(str(line) for line in result.get("summary") or [])
+    for key in ("temperature", "precipitation", "seasonality"):
+        for term in (result.get(key) or {}).get("attribution") or []:
+            said.append(str(term.get("note") or ""))
+    return " ".join(said).lower()
+
+
+class WorldShapeWordsTests(unittest.TestCase):
+    """A disc has a hub and a rim; a flat sheet has a middle. Neither has a latitude."""
+
+    def _world(self, directory, *, disc=False, flat=False):
+        import json
+        import os
+        fields = synthetic_fields()
+        np.savez_compressed(os.path.join(directory, "world_data.npz"), **fields)
+        config = {"radius_km": 6100.0, "lapse_rate_c_per_km": 6.2,
+                  "axial_tilt_deg": 23.4, "width": 120, "height": 60}
+        if flat:
+            config.update({"world_shape": "flat", "flat_width_km": 6000.0,
+                           "flat_height_km": 3000.0, "flat_edge": "sea"})
+        with open(os.path.join(directory, "world_config.json"), "w", encoding="utf-8") as handle:
+            json.dump(config, handle)
+        if disc:
+            with open(os.path.join(directory, "world.json"), "w", encoding="utf-8") as handle:
+                json.dump({"id": "w1", "region_world": {
+                    "region": "disc-home",
+                    "disc": {"diameter_km": 2000.0, "rim_km": 1000.0, "sun": "rim",
+                             "span": "wide", "rim_deg": 70.0, "edge": "falls",
+                             "globe_radius_km": 871.723}}}, handle)
+        return directory
+
+    def test_a_globe_still_compares_a_cell_with_its_latitude(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            said = _shape_words(ce.explain(self._world(directory), 20.0, 0.0))
+        self.assertIn("latitude", said)
+
+    def test_a_disc_compares_a_cell_with_its_distance_from_the_hub(self):
+        import tempfile
+        from world import disc_worlds
+        with tempfile.TemporaryDirectory() as directory:
+            disc_worlds._CACHE.clear()
+            result = ce.explain(self._world(directory, disc=True), 40.0, 0.0)
+            said = _shape_words(result)
+        self.assertTrue(result.get("disc"))
+        self.assertNotIn("latitude", said)
+        self.assertIn("hub", said)
+
+    def test_a_flat_sheet_does_not_compare_a_cell_with_a_latitude(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            said = _shape_words(ce.explain(self._world(directory, flat=True), 20.0, 0.0))
+        self.assertNotIn("latitude", said)
+        self.assertTrue("middle" in said or "sheet" in said or "edge" in said)
+
+
 if __name__ == "__main__":
     unittest.main()
