@@ -10,6 +10,7 @@ without being opened again (FK-12b). Cleared, every year reads as before and
 the world's saved files are as they were.
 """
 import hashlib
+import json
 
 import pytest
 from playwright.sync_api import expect
@@ -163,3 +164,63 @@ def test_the_history_reads_in_the_world_calendar_and_clearing_it_restores_every_
     expect(_dossier_years(page).first).to_have_text(place["title"])
     assert _dossier_years(page).all_text_contents() == dossier_before
     assert saved() == before_files
+
+
+def _fields_fit(page, block):
+    """The year fields show every letter written in them."""
+    return page.locator(f"{block} .chronicle-years input").evaluate_all(
+        "inputs => inputs.every(input => input.scrollWidth <= input.clientWidth + 1)")
+
+
+@pytest.mark.viewports('desktop', 'minimum', reason='the edit forms must fit at 960x640')
+def test_the_edit_forms_show_the_calendar_and_save_the_year_they_showed(history_page, viewport):
+    page = _open_chronicle(history_page)
+    world = history_page.server.data_root / "worlds" / WORLD_ID
+    page.locator("#chronicle-history-span").fill("100")
+    page.locator("#chronicle-history-run").click()
+    page.get_by_role("dialog").get_by_role("button", name="Run history", exact=True).click()
+    _wait_for_the_run(page)
+    fold = page.locator("#chronicle-calendar")
+    fold.locator("summary").click()
+    page.locator("#chronicle-calendar-add").click()
+    calendar_era = page.locator(".chronicle-calendar-era").first
+    for field, text in (("name", "the Third Age"), ("short", "TA"), ("start", "0"), ("first", "1204")):
+        calendar_era.locator(f'[data-era="{field}"]').fill(text)
+    page.locator("#chronicle-calendar-save").click()
+    expect(page.locator("#chronicle-calendar-status")).to_have_text("World calendar saved")
+
+    def era():
+        data = json.loads((world / "historical_map.json").read_text())
+        wanted = page.evaluate("() => state.historicalMapData.eras[state.historicalEraIndex].id")
+        return next(row for row in data["eras"] if row["id"] == wanted)
+
+    def kept(row):
+        return {key: value for key, value in row.items() if key != "updated_at"}
+
+    # The era's form: its years read in the calendar, and saving what was shown changes nothing.
+    history_page.open_chronicle_era_editor()
+    before = era()
+    expect(page.locator("#chronicle-era-start")).to_have_value(f"{1204 + before['start_year']} TA")
+    _nothing_clipped(page, "#chronicle-era-block")
+    assert _fields_fit(page, "#chronicle-era-block")
+    page.screenshot(path=f"out/calendar-era-{viewport['name']}.png")
+    with page.expect_response(lambda r: "/historical-map" in r.url and r.request.method != "GET") as answer:
+        page.locator("#chronicle-save-era").click()
+    assert answer.value.ok, answer.value.text()
+    assert kept(era()) == kept(before)
+
+    # A new event, dated as a reader of the calendar would write it.
+    history_page.open_chronicle_event_editor()
+    year = before["start_year"] + 3
+    page.locator("#chronicle-event-title").fill("The bell is cast")
+    page.locator("#chronicle-event-year").fill(str(1204 + year))
+    page.locator("#chronicle-event-title").click()
+    expect(page.locator("#chronicle-event-year")).to_have_value(f"{1204 + year} TA")
+    _nothing_clipped(page, "#chronicle-event-block .chronicle-years")
+    assert _fields_fit(page, "#chronicle-event-block")
+    page.screenshot(path=f"out/calendar-event-{viewport['name']}.png")
+    with page.expect_response(lambda r: "/historical-map" in r.url and r.request.method != "GET") as answer:
+        page.locator("#chronicle-save-event").click()
+    assert answer.value.ok, answer.value.text()
+    event = next(row for row in era()["events"] if row["title"] == "The bell is cast")
+    assert event["year"] == year, event

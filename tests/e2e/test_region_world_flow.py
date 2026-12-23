@@ -14,6 +14,7 @@ import shutil
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect
 from tests.e2e.map_shell import choose_view
+from tests.e2e.browser_helpers import wait_for_answer
 
 pytestmark = pytest.mark.e2e
 
@@ -144,9 +145,8 @@ def _cancel_the_planet_and_describe_again(atlas_page):
     cancel.wait_for(state="visible")
     host_id = page.evaluate("() => AtlasRegionCreate.instance.state().building.worldId")
     # Cancelled once its folder is being written, so there is a folder to delete.
-    page.wait_for_function("""id => fetch(`/api/generate/status?world_id=${encodeURIComponent(id)}&since=999999`)
-      .then(r => r.json()).then(job => job.status === 'running' && Number(job.progress) > 0)""",
-                           arg=host_id, timeout=120_000)
+    wait_for_answer(page, """id => fetch(`/api/generate/status?world_id=${encodeURIComponent(id)}&since=999999`)
+      .then(r => r.json()).then(job => job.status === 'running' && Number(job.progress) > 0)""", host_id, timeout=120)
     _nothing_clipped(page, "#region-host-progress")
     cancel.click()
     page.locator('[data-region-stage="describe"]').wait_for(state="visible", timeout=120_000)

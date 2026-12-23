@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
+from browser_helpers import wait_for_answer
 
 pytestmark = pytest.mark.e2e
 
@@ -129,7 +130,7 @@ def test_two_measurements_stay_drawn_and_survive_a_reload(atlas_page):
     expect(tags).to_have_count(2)
     expect(tag_one).not_to_have_attribute("transform", flat)
     choose_lens("equirectangular", "")
-    page.wait_for_function("""async world => {
+    wait_for_answer(page, """async world => {
       const saved = await (await fetch(`/api/worlds/${world}/map-measurements`)).json();
       const route = saved.items
         .find(item => item.id === 'm1');
@@ -140,8 +141,8 @@ def test_two_measurements_stay_drawn_and_survive_a_reload(atlas_page):
       const tag = svg.querySelector('g.measure-tag[data-measure-id="m1"]');
       const [x, y] = tag.getAttribute('transform').match(/[-\\d.]+/g).map(Number);
       return Math.abs(x - (end.lon + 180) / 360 * width) < 0.01
-        && Math.abs(y - ((90 - end.lat) / 180 * height - 9)) < 0.01;
-    }""", arg=atlas_page.server.world_dir.name, timeout=10_000)
+        && Math.abs(y - ((90 - end.lat) / 180 * height)) < 0.01;
+    }""", atlas_page.server.world_dir.name, timeout=10)
 
     # Select the first by its label (on a phone the planet card can lie over
     # it, so there by its row), then Delete removes just that one.
@@ -183,11 +184,11 @@ def test_two_measurements_stay_drawn_and_survive_a_reload(atlas_page):
     dialog.locator("#text-input-submit").click()
     expect(rows).to_have_count(0)
     expect(page.locator("#map-measure-saved")).to_be_hidden()
-    page.wait_for_function("""async world => {
+    wait_for_answer(page, """async world => {
       const saved = await (await fetch(`/api/worlds/${world}/map-measurements`)).json();
       return saved.exists && saved.items.length === 0
         && !Object.keys(localStorage).some(key => key.startsWith('cartovox.mapMeasurements.v1.'));
-    }""", arg=atlas_page.server.world_dir.name)
+    }""", atlas_page.server.world_dir.name, timeout=30)
     assert page.evaluate(
         "Object.keys(localStorage).filter(k => k.startsWith('cartovox.mapMeasurements.v1.'))"
     ) == []

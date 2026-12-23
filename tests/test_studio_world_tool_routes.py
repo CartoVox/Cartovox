@@ -177,7 +177,7 @@ def test_render_previews_remain_readable_during_a_project_write(tmp_path, monkey
     writer.start()
     try:
         assert held.wait(3)
-        monkeypatch.setattr(document_lock, "document_lock", lambda path: lock(path, timeout=0))
+        monkeypatch.setattr(document_lock, "document_lock", lambda path, **_wait: lock(path, timeout=0))
         for action in ("preview", "preview-layers", "render"):
             handler.path = f"/api/worlds/{WORLD_ID}/render-studio/{action}"
             handler.do_POST()

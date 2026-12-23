@@ -5,6 +5,7 @@ from playwright.sync_api import expect
 
 from tests.e2e.clipped_text import SCAN
 from tests.e2e.conftest import FIXTURE_ID
+from tests.e2e.browser_helpers import wait_for_answer
 
 pytestmark = [pytest.mark.e2e, pytest.mark.viewports("desktop")]
 
@@ -42,9 +43,9 @@ def test_edit_and_drag_a_place_of_power_and_undo(atlas_page):
     field = page.locator('[data-describe-field="places_of_power|poi_1|origin_legend"]')
     expect(field).to_be_visible()
     field.fill("The bell sounds on the longest night.")
-    page.wait_for_function("""async () => (await (await fetch(
+    wait_for_answer(page, """async () => (await (await fetch(
       '/api/worlds/world_professionalization/lore_overrides')).json()).overrides
-      .places_of_power?.poi_1?.origin_legend === 'The bell sounds on the longest night.'""", timeout=40_000)
+      .places_of_power?.poi_1?.origin_legend === 'The bell sounds on the longest night.'""", timeout=40)
     expect(page.locator('[data-describe-field="places_of_power|poi_1|name"]')).to_have_value("The Bell of Glass")
     page.locator('[data-describe-back]').click()
     page.locator('[data-codex-power-map="poi_1"]').click()

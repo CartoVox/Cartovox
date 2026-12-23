@@ -36,7 +36,7 @@ def test_actual_solver_failure_is_explained_in_inspector_scope_dossier_and_plan(
     assert climate['ground_status'] == ground_status('nonconverged')
     with cell_scope(str(tmp_path)) as scope:
         assert inspect_world_cell(str(tmp_path),11.25,11.25,scope=scope)['climate'] == climate
-    sections = _climate_sections(SimpleNamespace(), {'climate':climate},11.25,11.25)
+    sections = _climate_sections(SimpleNamespace(still_sun=False), {'climate':climate},11.25,11.25)
     fact = next(fact for section in sections for fact in section['facts'] if fact['label']=='Ground underfoot')
     assert fact['value'] == ground_status('nonconverged')['note']
     rows = timeline()

@@ -861,6 +861,29 @@ class Sheet:
         out = np.hypot(east, north)
         return float(out) if np.ndim(out) == 0 else out
 
+    def area_km2(self, points) -> float:
+        """The ground inside an outline of [lon, lat] frame points, its corners
+        unrolled step by step the nearest way round (web/map-geometry.js
+        ``groundAreaKm2``); on a doughnut, at the scale of its middle."""
+        rows = [(float(point[0]), float(point[1])) for point in points if len(point) >= 2]
+        if len(rows) < 3:
+            return 0.0
+        chart = Sheet(self.width_km, self.height_km, self.wraps, self.wraps_y)
+        x, y, twice, chain = 0.0, 0.0, 0.0, [(0.0, 0.0)]
+        for (lon0, lat0), (lon1, lat1) in zip(rows, rows[1:]):
+            east, north = chart.offsets(lat0, lon0, lat1, lon1)
+            x, y = x + float(east), y + float(north)
+            chain.append((x, y))
+        for (ax, ay), (bx, by) in zip(chain, chain[1:] + chain[:1]):
+            twice += ax * by - bx * ay
+        area = abs(twice) / 2.0
+        if self.torus:
+            middle = rows[0][1] + (min(y for _, y in chain) + max(y for _, y in chain)) / 2.0 * 180.0 / self.height_km
+            east, _ = self.offsets(middle, 0.0, middle, 1.0)
+            _, north = self.offsets(middle - 0.5, 0.0, middle + 0.5, 0.0)
+            area *= abs(float(east) * float(north)) / (self.width_km / 360.0 * self.height_km / 180.0)
+        return area
+
     def step(self, lat: float, lon: float, east_km: float, north_km: float):
         """The frame point (lat, lon) a move of ``east_km`` and ``north_km``
         from another comes to, or None where it leaves by an edge that does

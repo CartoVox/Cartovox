@@ -10889,9 +10889,9 @@ class MapEditor {
     if (!waiting) return;
     const realm = { name: waiting.name, capital: waiting.capital, border: waiting.border };
     if (site) {
-      const span = Math.max(waiting.region.lat_span_deg || 0, waiting.region.lon_span_deg || 0);
       realm.homeland = { lat: site.lat, lon: site.lon, pinned: true,
-        radius_km: Math.max(150, Math.min(3000, Math.round(span * this.kmPerDegree() / 2))) };
+        radius_km: window.AtlasMapGeometry.borderReachKm(waiting.region.lat_span_deg || 0,
+          waiting.region.lon_span_deg || 0, this.currentPlanetRadiusKm()) };
     }
     await this.saveDrawnRealm(realm);
     if (!this.isCurrent(lifecycle)) return;
@@ -13302,7 +13302,11 @@ class MapEditor {
       if (!this.isCurrent(lifecycle)) return;
       if (!text || !String(text).trim()) return;
 
-      const shape = { ...region, lat, lon };
+      // Its degrees are this world's: a region says the planet it was drawn
+      // on (world/region_briefs.py on_planet).
+      const planetRadius = this.currentPlanetRadiusKm();
+      const onPlanet = planetRadius ? { planet_radius_km: planetRadius } : {};
+      const shape = { ...region, lat, lon, ...onPlanet };
       // The question has closed and the next one waits on the server; say
       // so, or the pause between the two dialogs reads as nothing happening.
       this.flashFeedback(editorText('Reading the description…'));
@@ -13346,7 +13350,7 @@ class MapEditor {
 
       const described = {
         shape: region.shape, lat, lon, text: String(text).trim(),
-        name: String(name || '').trim(),
+        name: String(name || '').trim(), ...onPlanet,
       };
       // The Region place had a drawn region selected: this brief is that
       // region's description. No selection, and the brief stands alone,

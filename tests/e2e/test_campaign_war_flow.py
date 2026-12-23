@@ -12,6 +12,7 @@ from playwright.sync_api import expect
 
 from world import regiments
 from world.manifest import atomic_write_json
+from browser_helpers import wait_for_answer
 
 pytestmark = pytest.mark.e2e
 
@@ -109,12 +110,12 @@ def test_a_tiny_war_with_one_battle_plays_and_exports_a_gif(atlas_page, tmp_path
     page.locator('#campaign-war').screenshot(path=str(tmp_path / 'war-animator.png'))
 
     # Kept in the campaign: two units, the dated places, the battle.
-    page.wait_for_function("""async () => {
+    wait_for_answer(page, """async () => {
         const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/campaigns`);
         const data = await response.json();
         const war = (data.campaigns.find(row => row.id === data.active_id).wars || [])[0];
         return Boolean(war && war.battles.length && war.units[0].keyframes.length === 2);
-    }""", timeout=30000)
+    }""", timeout=30)
     war = saved(atlas_page)['wars'][0]
     assert war['title'] == 'The Ford War' and len(war['units']) == 2
     assert war['battles'][0]['battle_id'] == battle['id']

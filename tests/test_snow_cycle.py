@@ -233,7 +233,7 @@ def test_inspector_and_dossier_keep_storage_and_annual_gain_distinct(tmp_path):
     assert snow['snowpack_mm'] == 51000.
     assert snow['snowpack_initial_mm'] == 1000.
     assert snow['snow_accumulation_mm_yr'] == 50000.
-    sections = _climate_sections(None, cell, -3.75, -116.25)
+    sections = _climate_sections(SimpleNamespace(still_sun=False, seasonal=lambda *_at: {}), cell, -3.75, -116.25)
     facts = {fact['label']: fact['value'] for section in sections for fact in section['facts']}
     assert 'End-of-year snow storage' in facts and 'Winter snowpack' not in facts
     assert 'retained per year' in facts['Annual snow accumulation']

@@ -259,4 +259,5 @@ def test_settings_choose_a_folder_and_each_save_says_where_it_went():
     assert result["shown"] == {"hidden": False, "ask": True}
     assert result["calls"] == ["download_settings", "set_download_mode", "choose_download_folder"]
     assert result["folder"] == "/Maps" and result["row"] is False and result["checked"] == [False, True]
-    assert result["notices"] == [{"kind": "completed", "title": "Saved Disc plate.png", "detail": "In /Maps"}]
+    assert result["notices"] == [{"kind": "completed", "saveKey": "downloads:/Maps",
+                                  "title": "Saved Disc plate.png", "detail": "In /Maps"}]

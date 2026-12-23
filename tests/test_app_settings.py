@@ -330,6 +330,16 @@ STATE_OWNERSHIP = {
         "table-player.js", RETAIN,
         "the name and colour a player joins online tables with, on their own "
         "device, which never loads the settings page"),
+    "cartovox:creature-unsaved": (
+        "bestiary.js", RETAIN, "a creature being written, per world — authored work"),
+    "cartovox:chronicle-unsaved": (
+        "chronicle.js", RETAIN, "events and eras being written, per world and history — authored work"),
+    "cartovox:family-unsaved": (
+        "family-chart.js", RETAIN, "a relation being written, per world — authored work"),
+    "cartovox:lore-entries-unsaved": (
+        "lore-catalog.js", RETAIN, "a new lore entry being written, per world — authored work"),
+    "cartovox:place-notes-unkept": (
+        "place-canon.js", RETAIN, "notes on a place not kept yet, per world and place — authored work"),
 }
 
 #: Keys built per world at runtime. Same rules, but the scanner cannot see a

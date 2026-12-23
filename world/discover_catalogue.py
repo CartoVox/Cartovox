@@ -246,7 +246,8 @@ def generation_body(row: Mapping[str, Any], *, name: Optional[str] = None) -> Di
 #: they touch only maps an author imports or draws (build_stamp.GENERATOR_CHANGES).
 #: Add an epoch here instead of drawing the catalogue again when that is so.
 #: Epoch 256 changes only region maps; the region shelf was drawn again with it.
-PICTURES_UNCHANGED_BY = frozenset({254, 255, 256})
+#: Epoch 257 sizes described regions by their planet; no recipe describes one.
+PICTURES_UNCHANGED_BY = frozenset({254, 255, 256, 257})
 
 
 def pictures_current(made: Any, epoch: int) -> bool:

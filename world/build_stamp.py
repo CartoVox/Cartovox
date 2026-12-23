@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 256
+GENERATOR_EPOCH = 257
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -706,6 +706,8 @@ GENERATOR_CHANGES = (
      "Imported maps keep every river and lake you drew, and their mountains stay whole."),
     (256, "CartoVox 1.3.1",
      "On region maps, bogs follow the ground and tundra grows no trees; Real Earth's regions keep only Earth's own lakes."),
+    (257, "CartoVox 1.3.1",
+     "Rectangles and shapes described on a new world are sized by its own planet; earlier ones keep their size."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
@@ -751,6 +753,7 @@ GROUND_KEEPING_EPOCHS = frozenset({
     234,  # river mouths where the drawn line ends (summary only)
     251,  # compiled hydrology planes (canopy's last float bit only)
     256,  # region maps' bogs, and Real Earth regions' lakes
+    257,  # described regions say their planet; one without it builds as before
 })
 
 
