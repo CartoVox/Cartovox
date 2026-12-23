@@ -373,6 +373,18 @@ LAYOUT = frozenset({
     "test_scene_hotspots_flow.py",
     # Its aim points assert they hit the canvas (elementFromPoint), so it reads the layout.
     "test_map_objects_flow.py",
+    "test_city_builder_editing.py",
+    "test_city_showcase_flow.py",
+    "test_lexicon_pinned_bar_flow.py",
+    "test_real_detail_card_flow.py",
+    "test_shipped_tongue_flow.py",
+    "test_top_bar_clearance_flow.py",
+    # Names a layout: the hint's place against the window's end.
+    "test_interaction_states_flow.py",
+    # Resizes the page to 960x640 and checks the river counts still fit.
+    "test_river_guide_flow.py",
+    # Resizes the players' window and reads the fog at the map edge.
+    "test_tabletop_flow.py",
 })
 
 LOGIC = frozenset({
@@ -518,7 +530,6 @@ LOGIC = frozenset({
     "test_import_review_tools_flow.py",
     "test_import_styles_flow.py",
     "test_insights_skipped_chapter.py",
-    "test_interaction_states_flow.py",
     "test_interior_kit_flow.py",
     "test_irrigation_sources_flow.py",
     "test_keep_lake_flow.py",
@@ -639,7 +650,6 @@ LOGIC = frozenset({
     "test_render_sheet_tools_flow.py",
     "test_resolution_upgrade_ground_flow.py",
     "test_revision_restore_flow.py",
-    "test_river_guide_flow.py",
     "test_room_key_flow.py",
     "test_sailing_chart_flow.py",
     "test_save_view_and_rivers_flow.py",
@@ -692,7 +702,6 @@ LOGIC = frozenset({
     "test_svg_islands_flow.py",
     "test_symbol_pack_flow.py",
     "test_tabletop_ambience_flow.py",
-    "test_tabletop_flow.py",
     "test_tabletop_online_flow.py",
     "test_tabletop_play_aids_flow.py",
     "test_tabletop_stairs_flow.py",
@@ -755,6 +764,8 @@ LOGIC = frozenset({
     "test_several_moons_flow.py",
     "test_shape_import_flow.py",
     "test_species_religion_tabs_flow.py",
+    "test_studio_page_tooltips_flow.py",
+    "test_travel_drawn_flow.py",
 })
 
 
