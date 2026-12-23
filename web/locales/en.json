@@ -24590,6 +24590,7 @@
     "Reported, not read: every other Advanced setting written with a number is named back with where it lives. Open all Advanced controls to set it.": "Reported, not read: every other Advanced setting written with a number is named back with where it lives. Open all Advanced controls to set it.",
     "Reporting the {layer} map.": "Reporting the {layer} map.",
     "Reporting {latitude}, {longitude} on the {layer} layer.": "Reporting {latitude}, {longitude} on the {layer} layer.",
+    "Reporting {place} on the {layer} layer.": "Reporting {place} on the {layer} layer.",
     "Reports are written beside your world and never sent anywhere.": "Reports are written beside your world and never sent anywhere.",
     "Reports now go under a new id.": "Reports now go under a new id.",
     "Represented in the history network.": "Represented in the history network.",

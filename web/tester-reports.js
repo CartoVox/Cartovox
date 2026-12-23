@@ -22,6 +22,27 @@
       // Interface text in the reader's language (web/interface-language.js).
       const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
         ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+      /* A globe names a place by latitude and longitude. A disc has a hub;
+         a flat sheet has a middle. */
+      function shapedPlace(place) {
+        const point = { lat: Number(place.latitude), lon: Number(place.longitude) };
+        const onDisc = globalThis.AtlasMapGeometry?.discPointText?.(point);
+        if (onDisc) return onDisc;
+        const sheet = globalThis.AtlasFlatSheet;
+        if (!(sheet && Number(sheet.width_km) > 0 && Number(sheet.height_km) > 0
+            && Number.isFinite(point.lat) && Number.isFinite(point.lon))) return null;
+        const east = (point.lon + 180) / 360 * Number(sheet.width_km) - Number(sheet.width_km) / 2;
+        const north = point.lat / 90 * (Number(sheet.height_km) / 2);
+        const values = { east: Math.round(Math.abs(east)), north: Math.round(Math.abs(north)) };
+        if (east >= 0) {
+          return north >= 0
+            ? t('{east} km east and {north} km north of the middle', values)
+            : t('{east} km east and {north} km south of the middle', values);
+        }
+        return north >= 0
+          ? t('{east} km west and {north} km north of the middle', values)
+          : t('{east} km west and {north} km south of the middle', values);
+      }
       const report = {
         catalog: null,
         place: null,
@@ -319,9 +340,13 @@
           renderChecklist();
           const where = doc.getElementById?.('report-place');
           if (where) {
+            const shaped = place && Number.isFinite(place.latitude) && Number.isFinite(place.longitude)
+              ? shapedPlace(place) : null;
             where.textContent = place && Number.isFinite(place.latitude) && Number.isFinite(place.longitude)
-              ? t('Reporting {latitude}, {longitude} on the {layer} layer.', {
-                latitude: decimalText(unsignedZero(place.latitude.toFixed(3))), longitude: decimalText(unsignedZero(place.longitude.toFixed(3))), layer: place.layer })
+              ? (shaped
+                ? t('Reporting {place} on the {layer} layer.', { place: shaped, layer: place.layer })
+                : t('Reporting {latitude}, {longitude} on the {layer} layer.', {
+                  latitude: decimalText(unsignedZero(place.latitude.toFixed(3))), longitude: decimalText(unsignedZero(place.longitude.toFixed(3))), layer: place.layer }))
               : place?.layer ? t('Reporting the {layer} map.', { layer: place.layer })
                 : t('No particular place — reporting the world as a whole.');
           }

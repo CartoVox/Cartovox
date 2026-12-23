@@ -24590,6 +24590,7 @@
     "Reported, not read: every other Advanced setting written with a number is named back with where it lives. Open all Advanced controls to set it.": "Os demais ajustes avançados com números são indicados junto com sua localização. Abra todos os controles avançados para alterá-los.",
     "Reporting the {layer} map.": "A comunicar um problema no mapa {layer}.",
     "Reporting {latitude}, {longitude} on the {layer} layer.": "A reportar {latitude}, {longitude} na camada {layer}.",
+    "Reporting {place} on the {layer} layer.": "A reportar {place} na camada {layer}.",
     "Reports are written beside your world and never sent anywhere.": "Os relatórios são escritos junto ao seu mundo e nunca são enviados para lado nenhum.",
     "Reports now go under a new id.": "Os relatórios passam a usar um novo identificador.",
     "Represented in the history network.": "Representado na rede da história.",
