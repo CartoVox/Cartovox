@@ -72,10 +72,12 @@ def _load_meta(world_dir: str, world_id: str) -> dict[str, Any]:
                 with open(p, "r", encoding="utf-8") as f:
                     data = json.load(f)
                 if isinstance(data, dict):
-                    if data.get("name"):
-                        meta["name"] = str(data["name"])
-                    if data.get("planet_radius_km"):
-                        meta["radius_km"] = float(data["planet_radius_km"])
+                    if data.get("world_name"):
+                        meta["name"] = str(data["world_name"])
+                    planet = data.get("planet")
+                    radius = data.get("radius_km") or (planet.get("radius_km") if isinstance(planet, dict) else None)
+                    if radius:
+                        meta["radius_km"] = float(radius)
                     if data.get("world_shape") in ("flat", "ringworld", "torus"):
                         meta["is_flat"] = True
                         meta["world_shape"] = str(data["world_shape"])
@@ -87,6 +89,10 @@ def _load_meta(world_dir: str, world_id: str) -> dict[str, Any]:
                         meta["flat_edge"] = str(data["flat_edge"])
             except (OSError, ValueError, TypeError):
                 pass
+    from world.manifest import read_json
+    manifest = read_json(os.path.join(world_dir, "world.json"), {})
+    if isinstance(manifest, dict) and manifest.get("name"):
+        meta["name"] = str(manifest["name"])
     if meta["world_shape"] == "ringworld":
         if meta["flat_width_km"] <= 0:
             meta["flat_width_km"] = 12000.0
@@ -1119,6 +1125,8 @@ def get_empire_region(
 
     radius_km = float(meta.get("radius_km") or 6371.0)
     is_flat = bool(meta.get("is_flat"))
+    if not is_flat:
+        span_km = min(span_km, math.pi * radius_km)     # a small planet: half way round
     wrap_x_world = bool(meta.get("wrap_x", True))
     wrap_y_world = bool(meta.get("wrap_y", False))
     if whole_map and is_flat:
@@ -1384,24 +1392,36 @@ REGISTRY_FILE = "empire_vaults.json"
 _BACKUP_DIR = os.path.join("revisions", "empire-chronicles")
 
 
-def _write_text(path: str, content: str, *, world_dir: str) -> None:
-    """Write a page atomically; a changed page it replaces is kept first under
-    the world's revisions, so an author's edits to a re-committed run survive."""
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _write_text(path: str, content: str, *, world_dir: str, written: dict[str, str]) -> None:
+    """Write a page atomically; one the author has edited is kept first under
+    the world's revisions, beside any kept before it, so their edits to a
+    re-committed run survive every later save. ``written`` is the registry's
+    digest of each page as this route last wrote it."""
     from world.windows_safe import atomic_write_text
 
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    rel = os.path.relpath(os.path.abspath(path), os.path.abspath(world_dir)).replace(os.sep, "/")
+    before, written[rel] = written.get(rel), _digest(content)
     if os.path.exists(path):
         try:
             with open(path, encoding="utf-8") as fh:
-                unchanged = fh.read() == content
+                found = fh.read()
         except (OSError, UnicodeDecodeError):
-            unchanged = False
-        if unchanged:
+            found = None
+        if found == content:
             return
-        rel = os.path.relpath(os.path.abspath(path), os.path.abspath(world_dir))
-        backup = os.path.join(world_dir, _BACKUP_DIR, rel)
-        os.makedirs(os.path.dirname(backup), exist_ok=True)
-        shutil.copy2(path, backup)
+        if found is None or _digest(found) != before:
+            stem, extension = os.path.splitext(os.path.join(world_dir, _BACKUP_DIR, rel))
+            backup, copy = stem + extension, 1
+            while os.path.exists(backup):
+                copy += 1
+                backup = f"{stem}-{copy}{extension}"
+            os.makedirs(os.path.dirname(backup), exist_ok=True)
+            shutil.copy2(path, backup)
     atomic_write_text(path, content)
 
 
@@ -1467,6 +1487,7 @@ def post_empire_lore(
     """Persist an Empire Sim vault run as granular Compendium wiki pages + map hotspot pins."""
     from world import world_hotspots
     from world.manager import invalidate_search_index
+    from world.manifest import atomic_write_json, preserve_unreadable_json
     from world.ui_text import Figure, Text, error_body, language, say
 
     try:
@@ -1556,6 +1577,12 @@ def post_empire_lore(
             raise ValueError(Text("Too many map pins: a world keeps at most {limit}. Choose fewer places to pin.",
                                   limit=world_hotspots.MAX_PINS))
 
+        # An unreadable registry is set aside, never written over.
+        preserve_unreadable_json(_vault_registry_path(world_dir))
+        reg = _load_vault_registry(world_dir)
+        written = reg.get("pages") if isinstance(reg.get("pages"), dict) else {}
+        reg["pages"] = written
+
         chron_root = _chron_root(world_dir)
         run_dir = os.path.join(chron_root, run_slug)
         emp_dir = os.path.join(run_dir, "Empires")
@@ -1618,7 +1645,7 @@ def post_empire_lore(
                 "---",
                 "type: empire_dossier",
                 f"run_id: {run_slug}",
-                f"chronicle: \"[[{chronicle_rel}|{run_title}]]\"",
+                f"chronicle: {json.dumps(f'[[{chronicle_rel}|{run_title}]]', ensure_ascii=False)}",
                 f"empire: {json.dumps(ename)}",
                 f"governance: {json.dumps(gov)}",
                 f"temperament: {json.dumps(temp)}",
@@ -1649,7 +1676,7 @@ def post_empire_lore(
                 *(ev_lines or [tr("No events recorded.")]),
                 "",
             ]
-            _write_text(os.path.join(emp_dir, f"{stem}.md"), "\n".join(md_lines), world_dir=world_dir)
+            _write_text(os.path.join(emp_dir, f"{stem}.md"), "\n".join(md_lines), world_dir=world_dir, written=written)
 
         # 2) Write individual Location pages & prepare hotspot pins
         used_loc_stems: set[str] = set()
@@ -1737,7 +1764,7 @@ def post_empire_lore(
                 *(loc_ev_lines or [tr("No events recorded.")]),
                 "",
             ]
-            _write_text(os.path.join(loc_dir, f"{stem}.md"), "\n".join(loc_md), world_dir=world_dir)
+            _write_text(os.path.join(loc_dir, f"{stem}.md"), "\n".join(loc_md), world_dir=world_dir, written=written)
 
             location_entries.append({
                 "name": loc_name,
@@ -1823,10 +1850,9 @@ def post_empire_lore(
             *(annals_lines or [tr("No events recorded.")]),
             "",
         ]
-        _write_text(os.path.join(run_dir, "Chronicle.md"), "\n".join(chron_md), world_dir=world_dir)
+        _write_text(os.path.join(run_dir, "Chronicle.md"), "\n".join(chron_md), world_dir=world_dir, written=written)
 
         # 4) Update empire_vaults.json & regenerate _Vault_Timeline.md
-        reg = _load_vault_registry(world_dir)
         reg["vaults"][run_slug] = {
             "run_slug": run_slug,
             "run_title": run_title,
@@ -1844,8 +1870,6 @@ def post_empire_lore(
             "committed_at": committed_at,
             "landmarks": location_entries,
         }
-        from world.manifest import atomic_write_json
-        atomic_write_json(_vault_registry_path(world_dir), reg)
 
         ordered_vaults = sorted(
             reg["vaults"].values(),
@@ -1875,7 +1899,8 @@ def post_empire_lore(
                 f"| [[{v.get('chronicle_path', '')}|{tr('Open chronicle')}]] |"
             )
         tl_lines.append("")
-        _write_text(os.path.join(chron_root, "_Vault_Timeline.md"), "\n".join(tl_lines), world_dir=world_dir)
+        _write_text(os.path.join(chron_root, "_Vault_Timeline.md"), "\n".join(tl_lines), world_dir=world_dir, written=written)
+        atomic_write_json(_vault_registry_path(world_dir), reg)
 
         # 5) Commit map hotspot pins idempotently after Markdown files exist on disk
         before = world_hotspots.read_file(world_dir)

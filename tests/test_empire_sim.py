@@ -162,6 +162,40 @@ def test_saving_again_keeps_the_page_it_replaces_inside_the_world(world):
     assert len(json.loads((world / "world_hotspots.json").read_text())["pins"]) == 1
 
 
+def test_the_authors_notes_survive_every_later_save(world):
+    page = world / "codex" / "Empire Chronicles" / "empires-of-the-vale" / "Locations" / "Ashford.md"
+    kept = world / "revisions" / "empire-chronicles" / "codex" / "Empire Chronicles" / "empires-of-the-vale"
+    post_empire_lore("w", str(world), _run([_pin(0)]), {})
+    for notes in ("First notes.\n", "Second notes.\n"):
+        page.write_text(notes, encoding="utf-8")
+        for population in (6000, 7000, 8000):
+            assert post_empire_lore("w", str(world), _run([{**_pin(0), "pop": population}]), {}).status == 200
+    # Both of the author's versions, and none of the pages nobody had touched.
+    assert sorted(path.read_text(encoding="utf-8") for path in kept.rglob("*.md")) == ["First notes.\n", "Second notes.\n"]
+
+
+def test_an_unreadable_registry_is_set_aside_not_written_over(world):
+    (world / REGISTRY_FILE).write_text('{"version": 1, "vaults": {"old-run": {"run_ti', encoding="utf-8")
+    assert post_empire_lore("w", str(world), _run([_pin(0)]), {}).status == 200
+    aside = list(world.glob(REGISTRY_FILE + ".unreadable-*"))
+    assert len(aside) == 1 and "old-run" in aside[0].read_text(encoding="utf-8")
+    assert list(get_empire_lore("w", str(world), {}, {}).body["vaults"])[0]["run_slug"] == "empires-of-the-vale"
+
+
+def test_a_region_is_cut_at_the_worlds_own_radius_and_names_it(world):
+    ask = {"lat": ["0"], "lon": ["0"], "span_km": ["1000"], "size": ["128"], "map_px": ["512"], "map_style": ["none"]}
+    earth = get_empire_region("w", str(world), ask, {}).body["bounds"]
+    (world / "world_config.json").write_text(json.dumps({"world_shape": "disc", "radius_km": 1274.2}))
+    (world / "world.json").write_text(json.dumps({"id": "w", "name": "Leonida"}))
+    small = get_empire_region("w", str(world), ask, {}).body
+    # A planet a fifth of Earth's radius: a thousand km is five times the degrees.
+    assert small["bounds"]["lat_n"] == pytest.approx(5 * earth["lat_n"], rel=0.01)
+    assert small["world"]["name"] == "Leonida"
+    # Nothing is wider than half way round.
+    wide = get_empire_region("w", str(world), {**ask, "span_km": ["14000"]}, {}).body
+    assert wide["span_km"] == pytest.approx(np.pi * 1274.2, abs=0.1)
+
+
 def test_a_run_over_the_pin_cap_writes_nothing(world):
     from world import world_hotspots
     pins = [_pin(i, f"Town {i}") for i in range(world_hotspots.MAX_PINS + 1)]
