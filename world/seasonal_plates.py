@@ -407,6 +407,7 @@ def _month_metadata(world_dir: str, world_shape: str, cfg, data) -> Tuple[List[D
     from .calendar import build_calendar, date_for_day, day_for_solar_longitude, saved_climate_orbit
     from .environment_maps import saved_orbit
     from .orbit import PHASE_ZERO_SOLAR_LONGITUDE_DEG, fixed_orbital_state
+    from .weather_year import season_words
 
     climate_orbit = saved_orbit(data)
     orbital = fixed_orbital_state(cfg, saved_climate_orbit(world_dir, archive_orbit=climate_orbit))
@@ -425,7 +426,7 @@ def _month_metadata(world_dir: str, world_shape: str, cfg, data) -> Tuple[List[D
         northern = date.get("season")
         southern = {"spring": "autumn", "summer": "winter",
                     "autumn": "spring", "winter": "summer"}.get(northern)
-        season_part = f" · northern {northern}" if northern else ""
+        season_part = f" · {season_words('northern', northern, bool(date.get('by_light')))}" if northern else ""
         months.append({
             "month": m + 1,
             "phase": round(phase, 4),

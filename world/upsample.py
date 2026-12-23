@@ -2800,6 +2800,8 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
             # hides the lake carries the river across it
             # (world/river_display.through_hidden_lakes).
             links = {"lake_outlet_reach": int(reach["lake_outlet_reach"])}
+        if reach.get("authored"):
+            links["authored"] = True
         rebuilt.append({
             **links,
             "id": int(reach.get("id", len(rebuilt))),

@@ -151,7 +151,13 @@
     if (node.style.getPropertyValue(name) !== css) node.style.setProperty(name, css);
   }
   function position(node, box) {
-    if (node.id === 'editor-toolbar') node.classList.toggle('sculpt-short-sheet', box.height < 250);
+    // Larger text makes the heading and footer taller, so the height below
+    // which the whole sheet scrolls grows with it: at 125% in a 960 x 640
+    // window the tools were squeezed to nothing between the two.
+    if (node.id === 'editor-toolbar') {
+      const scale = Number(node.ownerDocument?.documentElement?.dataset?.textScale) || 1;
+      node.classList.toggle('sculpt-short-sheet', box.height < 250 * Math.max(1, scale));
+    }
     // The fixed box is the whole placement. An offset a controller wrote
     // while the panel stood at home (the continent map's cards take a top
     // under the task rail) would beat the box's inset and lift a docked

@@ -1727,6 +1727,23 @@
         ?.addEventListener('click', () => loadArchive());
     }
 
+    /* A world whose own file is damaged cannot have a card. Without this its
+       card was gone and nothing said why, which reads as a deleted world. */
+    function renderUnreadable() {
+      const note = doc?.getElementById?.('library-unreadable');
+      const folders = state.unreadableWorlds || [];
+      if (!note) return;
+      note.hidden = !folders.length;
+      note.replaceChildren(...folders.map(folder => {
+        const line = doc.createElement('p');
+        const root = state.libraryFolder;
+        line.textContent = t('A saved world could not be read, so it has no card here. Nothing has been deleted: its files are in {path}.', {
+          path: root ? `${root.path}${root.separator}${folder}` : folder,
+        });
+        return line;
+      }));
+    }
+
     let collectionCards = [];
     let collectionReadVersion = 0;
     let selectedCard = null;
@@ -2050,10 +2067,12 @@
         s.onload = () => w?.AtlasSeriesHub?.open?.(); doc.head.append(s);
       });
       doc?.defaultView?.[method]?.('atlas:interface-language-changed', collectionHandlers.render);
+      doc?.defaultView?.[method]?.('atlas:interface-language-changed', renderUnreadable);
     }
 
     async function loadArchive() {
       let worlds = null;
+      let unreadable = [];
       elements.archiveGrid?.setAttribute?.('aria-busy', 'true');
       // The shelf already on screen breathes while it is re-listed, so a
       // refresh after a delete or restore is not a silent pause.
@@ -2068,6 +2087,8 @@
         render(data.worlds || []);
         listed = true;
         worlds = data.worlds || [];
+        unreadable = state.unreadableWorlds = data.unreadable || [];
+        renderUnreadable();
       } catch (error) {
         context.logError?.('Failed to load archive:', error);
         renderLoadFailure(error);
@@ -2084,6 +2105,8 @@
       if (worlds && trash) {
         globalThis.AtlasPersistentUndo?.store?.().keepWorlds([
           ...worlds.map(world => world.id),
+          // Not on the shelf, but still in the folder and not deleted.
+          ...unreadable,
           ...(state.collectionWorldIds || []),
           ...(trash.entries || []).map(entry => entry.world_id),
           // A world whose folder followed its name is the same world.

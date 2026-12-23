@@ -55,7 +55,8 @@ class StorageGeometry:
     geometry. Only terrain-derived spill destinations are memoized, never water.
     """
     def __init__(self, grid, elevation, land, *, ocean_level_m=0., channel_inclusion=None,
-                 distributaries=None, swing_seed=None, sealed=None, channel_receivers=None):
+                 distributaries=None, swing_seed=None, sealed=None, channel_receivers=None,
+                 line_downstream=None):
         from .finite_water_inputs import snapshot_grid
         self.grid_inputs = snapshot_grid(grid)
         self.elevation = np.array(elevation, dtype=float, copy=True)
@@ -127,7 +128,8 @@ class StorageGeometry:
             if paved is not None:
                 channel_inclusion = np.asarray(channel_inclusion) & ~paved.reshape(self.land.shape)
             self.flow, self.channel_inclusion = route_lines(
-                grid, self.surface_heads, self.land, self.flow, channel_inclusion, receivers=channel_receivers)
+                grid, self.surface_heads, self.land, self.flow, channel_inclusion, receivers=channel_receivers,
+                downstream=line_downstream)
             redirect = self.channel_inclusion.redirect
         from .surface_flow import split_drainage
         # A built delta's distributaries split the river's water over its fan

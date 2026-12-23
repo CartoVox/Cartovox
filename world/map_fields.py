@@ -21,7 +21,7 @@ from .map_appearance import (FLAT_SEA_DEPTH_M, SHALLOWS, band_fill, band_ramp_st
                              ramp_stops, sea_relief_shading, tint_steps)
 from .presentation import load_presentation
 
-VERSION = 4
+VERSION = 5
 BLOCK = 512
 MAX_COLUMNS = 4096
 MAX_ROWS = 2048
@@ -345,10 +345,11 @@ def sampled_block(values, land, outside, style, shallows, scale, x, y, *, rim=No
     floor = values.get("_sea_floor", z) if style != "satellite" else z
     height = np.clip(np.rint(np.where(land, z, floor)) + 32768, 0, 65535).astype(np.uint16)
     shade = unit(values["_shade"])
+    lake = values.get("_lake_sign", values.get("lake"))
+    if lake is not None:
+        flags |= ((lake > 0) & land).astype(np.uint8) << 2
     extra = []
     if style == "satellite":
-        lake = values["_lake_sign"] if "_lake_sign" in values else values["lake"]
-        flags |= ((lake > 0) & land).astype(np.uint8) << 2
         rgb = np.clip(np.rint(values["_satellite"]), 0, 255).astype(np.uint8)
         extra = [*rgb.transpose(2, 0, 1), unit((values["temp_annual"] - 12) / 14)]
     elif style == "shaded_atlas":

@@ -42,12 +42,12 @@ from .windows_safe import windows_safe_name
 PUBLIC_KINDS = ("continents", "oceans", "waters", "lands", "ranges", "rivers", "lakes",
                 "deserts", "biomes", "realms", "cultures", "tongues")
 #: Kinds that are in a vault only when the campaign shows the place on the map.
-SHOWN_KINDS = ("cities", "powers")
+SHOWN_KINDS = ("cities", "regionplaces", "powers")
 #: How a campaign reveals a character: their Compendium entry's id, as the
 #: gazetteer writes it, in ``revealed_feature_ids``.
 CHARACTER_PREFIX = "characters:"
 #: Folder per kind, in the order the index lists them.
-FOLDERS = {"realms": "Realms", "cities": "Settlements", "powers": "Places of power",
+FOLDERS = {"realms": "Realms", "cities": "Settlements", "regionplaces": "Settlements", "powers": "Places of power",
            "continents": "Continents", "lands": "Lands", "ranges": "Mountain ranges",
            "rivers": "Rivers", "lakes": "Lakes", "deserts": "Deserts", "waters": "Seas",
            "oceans": "Oceans", "biomes": "Biomes", "cultures": "Cultures", "tongues": "Tongues",
@@ -102,6 +102,13 @@ def _entries(world_dir: str, campaign: Mapping[str, Any]) -> tuple[List[Dict[str
             hidden_names.add(str(feature["name"]))
     kept = []
     index = build_gazetteer_index(world_dir).get("entries") or []
+    from .region_share import home_map, own_places
+    if home_map(world_dir) is not None:
+        # A region world's vault holds its region: the towns the players are
+        # shown, and the seas, rivers and peoples that lie in it.
+        shown |= {row["id"] for row in own_places(world_dir)
+                  if visible(row, campaign) and unfogged(campaign.get("fog"), row["lon"], row["lat"], radius_km)}
+        index = [entry for entry in index if entry.get("in_region") is not False and entry.get("kind") != "cities"]
     for entry in index:
         kind = entry.get("kind")
         if kind in PUBLIC_KINDS:

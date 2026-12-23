@@ -304,7 +304,7 @@ def clean_choices(raw: Any) -> Dict[str, str]:
         raise RegionWorldError("The region's choices must be a set of options")
     out: Dict[str, str] = {}
     for key, value in raw.items():
-        if key == "planet" or value in (None, "", "any"):
+        if key in ("planet", "seasons") or value in (None, "", "any"):
             continue
         if not isinstance(value, str) or value not in REGION_CHOICES.get(key, {}):
             raise RegionWorldError(f"Choose one of the offered options for {key}")
@@ -560,7 +560,26 @@ def host_brief(text: Any, choices: Any = None) -> Dict[str, Any]:
         for cue in read_thesis(phrase).get("cues") or []:
             if cue.get("kind") == "brief" and isinstance(cue.get("field"), str):
                 _put(brief, cue["field"], cue.get("value"))
+    seasons = clean_seasons(choices)
+    if seasons:
+        _put(brief, "climate.seasonality", seasons)
     return brief
+
+
+#: The seasons the sheet offers: the brief's own (world/brief.py
+#: ``climate.seasonality``), so a region's planet keeps the year the author
+#: chose, whatever its words say.
+SEASON_CHOICES = ("no_summer", "no_winter", "gentle", "extreme", "none")
+
+
+def clean_seasons(raw: Any) -> Optional[str]:
+    """The seasons a request chose: ``None`` for the planet's own."""
+    value = raw.get("seasons") if isinstance(raw, Mapping) else None
+    if value in (None, "", "any"):
+        return None
+    if value not in SEASON_CHOICES:
+        raise RegionWorldError("Choose one of the offered options for seasons")
+    return str(value)
 
 
 def planet_choices() -> List[Dict[str, str]]:
@@ -1148,9 +1167,23 @@ def refined_preview(saved: Tuple[Mapping[str, np.ndarray], Any], lat: float, lon
     left = -180.0 + (col0 + ds.MARGIN_CELLS) * lon_step
     fine_lat, fine_lon = lat_step / scale, lon_step / scale
     rows = (top - pl) / fine_lat - 0.5
-    cols = ((po - left) % 360.0) / fine_lon - 0.5
     signed = np.asarray(result["elevation"], dtype=np.float32) - sea
+    fine_rows, fine_cols = signed.shape
+    # Columns either side of the window's middle, so ground to its west is
+    # not read as far to its east.
+    middle_lon = left + fine_cols * fine_lon / 2.0
+    cols = (((po - middle_lon + 180.0) % 360.0 - 180.0) / fine_lon + fine_cols / 2.0) - 0.5
     ground = _sample_grid(signed, rows, cols)
+    # Beside a pole the picture runs round more of the planet than a window
+    # holds (downscale MAX_SPAN_DEG). Its ground there is the planet's own:
+    # the window's edge cells drawn on made rings and a hard seam.
+    inside = np.minimum(np.minimum(cols, fine_cols - 1 - cols), np.minimum(
+        np.where(top >= 90.0 - 1e-6, np.inf, rows),
+        np.where(float(result["extent"][1]) <= -90.0 + 1e-6, np.inf, fine_rows - 1 - rows)))
+    refined = np.clip(inside / (2.0 * scale) + 0.5, 0.0, 1.0).astype(np.float32)
+    if refined.min() < 1.0:
+        planet = np.asarray(fields["elevation"], dtype=np.float32) - sea
+        ground = ground * refined + sample_global(planet, pl, po) * (1.0 - refined)
     # Below the solved cells: relief as rough as the ground round it is.
     km_per_cell = float(result.get("km_per_cell") or context)
     octaves = int(np.clip(round(math.log2(max(km_per_cell / km_per_px, 1.0))), 0, 6))
@@ -1160,9 +1193,9 @@ def refined_preview(saved: Tuple[Mapping[str, np.ndarray], Any], lat: float, lon
                 + int(round(lat * 1000)) * 7919 + int(round(lon * 1000))) % (2 ** 63)
         noise = ds._fbm(np.random.default_rng(seed), ground.shape, octaves=octaves,
                         start=max(2, int(context / km_per_cell)))
-        ground = ground + (noise * _sample_grid(rough, rows, cols) * PREVIEW_DETAIL
+        ground = ground + (noise * _sample_grid(rough, rows, cols) * refined * PREVIEW_DETAIL
                            * ds.DETAIL_FRACTION / ds._FBM_RANGE).astype(np.float32)
-    lake = (_sample_grid(np.asarray(result["lake"], dtype=np.float32), rows, cols) > 0.5
+    lake = (_sample_grid(np.asarray(result["lake"], dtype=np.float32), rows, cols) * refined > 0.5
             if result.get("lake") is not None else np.zeros(ground.shape, dtype=bool))
     land = _without_specks((ground > 0) & ~lake, lake)
     ground = np.where(land, np.maximum(ground, 0.5), np.minimum(ground, -0.5))
@@ -1282,6 +1315,9 @@ def host_record(size: Mapping[str, Any], level: str, text: Any,
     planet = clean_planet(choices)
     if planet:
         chosen["planet"] = planet
+    seasons = clean_seasons(choices)
+    if seasons:
+        chosen["seasons"] = seasons
     record = {"schema_version": SCHEMA_VERSION, "stage": "host",
               "size": {k: size[k] for k in ("width", "height", "unit", "width_km", "height_km")},
               "level": level, "brief": str(text or "").strip()[:4000],
@@ -1386,8 +1422,10 @@ def record_choice(world_dir: str, rid: str, lat: float, lon: float,
     current = dict((load_manifest(world_dir) or {}).get(MANIFEST_KEY) or {})
     if choices is not None:
         chosen = clean_choices(choices)
-        planet = (current.get("choices") or {}).get("planet")
-        current["choices"] = {**chosen, **({"planet": planet} if planet else {})}
+        # The planet and its seasons are the host's own, built already.
+        built = {key: value for key, value in (current.get("choices") or {}).items()
+                 if key in ("planet", "seasons") and value}
+        current["choices"] = {**chosen, **built}
     record = {**current, "schema_version": SCHEMA_VERSION, "stage": "region", "region": rid,
               "level": level, "centre": [round(float(lat), 6), round(float(lon), 6)],
               "size": {k: size[k] for k in ("width", "height", "unit", "width_km", "height_km")},
@@ -1684,6 +1722,53 @@ def _home_peoples(world_dir: str) -> Optional[Tuple[Mapping[str, Any], Mapping[s
     except (KeyError, ValueError, OSError):
         return None
     return (record, peoples) if isinstance(peoples, Mapping) else None
+
+
+#: Region place classes as the campaign's living world ranks towns.
+_TOWN_TIERS = {"capital": "Capital", "city": "Regional centre", "town": "Town", "village": "Village"}
+
+
+def home_peoples_file(world_dir: str) -> Tuple[str, ...]:
+    """The settled peoples file of a built region world, from the world's
+    folder, for a reader's stamp; empty for any other world."""
+    from . import region_peoples as rp
+    from .manifest import load_manifest
+    record = (load_manifest(world_dir) or {}).get(MANIFEST_KEY)
+    if not isinstance(record, Mapping) or not record.get("region") or not record.get("level"):
+        return ()
+    try:
+        return (os.path.relpath(rp.peoples_path(world_dir, str(record["region"]), str(record["level"])), world_dir),)
+    except (KeyError, ValueError):
+        return ()
+
+
+def home_towns(world_dir: str) -> Optional[List[Dict[str, Any]]]:
+    """A built region world's own towns, for a campaign played in it
+    (world/living_world.py, world/campaign_starters.py): the same rows a
+    planet's towns make, ``link_id`` naming each one's page. Villages stand in
+    where the region has few towns. None for any other world, and for a disc,
+    whose map measures distance its own way."""
+    from .disc_worlds import disc_of
+    found = _home_peoples(world_dir)
+    if found is None or disc_of(world_dir) is not None:
+        return None
+    rows = [row for row in found[1].get("places") or [] if isinstance(row, Mapping)
+            and row.get("class") in _TOWN_TIERS and row.get("lat") is not None]
+    towns = [row for row in rows if row["class"] != "village"]
+    if len(towns) < 6:
+        towns = rows
+    out = []
+    for row in towns:
+        realm = row.get("realm") if isinstance(row.get("realm"), Mapping) else {}
+        out.append({"id": str(row["id"]), "name": str(row["name"]), "tier": _TOWN_TIERS[row["class"]],
+                    "realm": str(realm.get("name") or ""),
+                    "realm_id": _host_realm_id(realm) or str(realm.get("id") or ""),
+                    "port": bool(row.get("port")), "lat": float(row["lat"]), "lon": float(row["lon"]),
+                    "population": int(row.get("population") or 0),
+                    "link_kind": "place", "link_id": f"regionplaces:{row['id']}"})
+    order = ("Capital", "Regional centre", "Town", "Village")
+    out.sort(key=lambda row: (order.index(row["tier"]), -row["population"], row["id"]))
+    return out or None
 
 
 def present_host_realms(world_dir: str) -> Optional[set]:

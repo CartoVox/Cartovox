@@ -145,7 +145,31 @@ def install_budget(cores=None):
     global _BUILD, _SLOTS
     _BUILD = machine_budget() if cores is None else CoreBudget.for_machine(cores)
     _SLOTS = threading.BoundedSemaphore(_BUILD.side)
+    from .blas_threads import BLAS_THREADS, BlasThreads
+    BlasThreads(min(BLAS_THREADS, _BUILD.foreground)).hold()
     return _BUILD
+
+
+@contextlib.contextmanager
+def lent_cores(cores: int):
+    """A worker's call that may use more than its one core for a while: the
+    build that asks for it leaves them idle meanwhile."""
+    global _BUILD, _SLOTS
+    held = _BUILD, _SLOTS
+    cores = max(1, int(cores))
+    _BUILD, _SLOTS = CoreBudget(cores, cores, 0), threading.BoundedSemaphore(1)
+    try:
+        yield
+    finally:
+        _BUILD, _SLOTS = held
+
+
+def build_cores() -> int:
+    """Every core this build may use, its side slots included."""
+    if _BUILD is not None:
+        return _BUILD.cores
+    from .performance import usable_cpus
+    return usable_cpus()
 
 
 def foreground_cores() -> int:

@@ -230,3 +230,35 @@ def test_conflict_retries_once_and_never_repaints_a_replaced_continent():
         console.log(JSON.stringify({pending,id,calls,paints,queued}));
       })();
     """) == {"pending": True, "id": "town", "calls": 5, "paints": 2, "queued": 0}
+
+
+def test_a_name_moved_along_its_line_never_runs_off_its_end():
+    """'Hanatanbo Long Water' read 'anatanbo Long Wate': shifted further than
+    its line goes, its first letters were all set on the line's end point."""
+    text = "Hanatanbo Long Water"
+    advances = text_advances(text, 13, 0.05)
+    points = [[10 * i, 5 * i] for i in range(len(text))]
+    for shift in (-60, 60):
+        placed = _node("process.stdout.write(JSON.stringify(api.relay(args[0], args[1], args[2])));",
+                       points, advances, shift)
+        for i in range(1, len(placed)):
+            assert math.dist(placed[i][:2], placed[i - 1][:2]) == pytest.approx(
+                (advances[i - 1] + advances[i]) / 2, abs=1e-6)
+
+
+def test_a_straight_name_takes_the_width_its_face_needs():
+    frame = {"width": 100, "height": 50}
+    label = {"id": "place:C1", "text": "Namimachi", "kind": "place", "class": "capital", "set_zoom": 0,
+             "style": {"size_px": 14, "bold": True}, "at": [0.5, 0.5], "offset_px": [6, 0],
+             "align": "lm", "mark": True}
+    widths = _node("""
+      const [frame, label] = args;
+      const view = {frame, scale: api.cellPx(frame, 0), toScreen: (x, y) => [x, y]};
+      const width = shape => shape.textBox[2] - shape.textBox[0];
+      const wide = api.geometry(label, {...view, measure: () => 90});
+      process.stdout.write(JSON.stringify([width(api.geometry(label, view)),
+        width(wide), wide.glyphs.reduce((sum, g) => sum + g.advance, 0),
+        width(api.geometry(label, {...view, measure: () => 10}))]));
+    """, frame, label)
+    estimate = sum(text_advances("Namimachi", 14))
+    assert widths == pytest.approx([estimate, 90, 90, estimate])

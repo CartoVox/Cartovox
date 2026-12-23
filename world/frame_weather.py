@@ -770,7 +770,7 @@ def weather_at(world_dir: str, fm: FrameMap, fx: float, fy: float, step: Any = 0
         "available": True, "step": index, "steps": count,
         "date": date["label"], "i18n": {"date": date["i18n"]["label"]},
         "day_of_year": date["day_of_year"],
-        "season": season, "hemisphere": "southern" if southern else "northern",
+        "season": season, **({"by_light": True} if date.get("by_light") else {}), "hemisphere": "southern" if southern else "northern",
         "latitude": round(lat, 4), "longitude": round(lon, 4), "land": bool(cell["land"]),
         "temperature_c": round(temperature, 1), "planet_temperature_c": round(planet, 1),
         "ground_offset_c": round(offset, 1),

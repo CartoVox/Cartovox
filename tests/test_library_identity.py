@@ -144,6 +144,21 @@ class LibraryIdentityTests(unittest.TestCase):
         self.assertEqual((entry["id"], entry["seed"]), ("world_racing", 20260827))
 
 
+    def test_a_world_whose_file_is_damaged_is_named_not_forgotten(self):
+        from world.manager import list_worlds, unreadable_worlds
+        from world.manifest import ensure_manifest
+
+        for name in ("world_whole", "world_cut", "world_empty"):
+            ensure_manifest(str(self._world(name)), world_id=name, seed=7,
+                            name="Amunis", project_status="ready")
+        self._world("world_bare")
+        cut = self.root / "world_cut" / "world.json"
+        cut.write_text(cut.read_text()[:40])
+        (self.root / "world_empty" / "world.json").write_text("")
+        self.assertEqual([entry["id"] for entry in list_worlds()], ["world_whole"])
+        self.assertEqual(unreadable_worlds(), ["world_cut", "world_empty"])
+
+
 class AtlasSourceTests(LibraryIdentityTests):
     """Whether illustrated plates can be drawn later is on the entry itself."""
 

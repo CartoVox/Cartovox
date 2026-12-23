@@ -441,7 +441,8 @@
   #app #tab-dossier .compendium-side-actions .btn-block { height: auto; min-height: var(--control-h); white-space: normal; }
   #app #tab-dossier .compendium-page-tools { padding: var(--space-3) 32px; border-bottom: 1px solid var(--rule); }
   #app #tab-dossier .compendium-page-tools input { height: var(--control-h); }
-  #app #tab-dossier #dossier-content { padding: var(--space-5) 32px 64px; }
+  /* --dossier-top: the band above the page; a pinned bar rises through it (web/survey-sheet.css). */
+  #app #tab-dossier #dossier-content { --dossier-top: var(--space-5); padding: var(--dossier-top) 32px 64px; }
   #app #tab-dossier #dossier-content > * { margin-inline: 0; max-width: none; }
   #app #tab-dossier #dossier-content > :is(p, ul, ol, blockquote) { max-width: 82ch; }
   #app #tab-dossier #dossier-content h1 { letter-spacing: -.025em; font-size: var(--text-4xl); }

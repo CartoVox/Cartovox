@@ -41,6 +41,18 @@ def test_mismatched_folder_identity_is_rejected_before_archiving(saved):
     assert cards.read(card['id'])['archive'] is None
 
 
+def test_the_planet_a_region_is_looked_for_on_gets_its_card_with_its_region(saved):
+    """The Library leaves that planet out and deletes it unchosen; its card
+    stood in the collection with an empty picture and opened it as a world."""
+    from world.region_worlds import MANIFEST_KEY
+    update_manifest(str(saved),{MANIFEST_KEY:{'stage':'host','region':None}})
+    assert cards.ensure(saved) is None and cards.issue_missing(saved) is None
+    assert cards.listing()['cards']==[] and 'collection_card_id' not in load_manifest(str(saved))
+    update_manifest(str(saved),{MANIFEST_KEY:{'stage':'region','region':'r559eb2f084'}})
+    card=cards.issue_missing(saved)
+    assert [row['id'] for row in cards.listing()['cards']]==[card['id']]
+
+
 def test_edited_world_archive_restore_and_portable_backup(saved,tmp_path):
     from world.trash import list_trash
     for name in ['codex/author.md','writing/manuscript.json','campaigns.json','chronicle.json',

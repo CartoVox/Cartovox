@@ -38,6 +38,7 @@ from PIL import Image
 
 from . import gazetteer as gz
 from .inline_text import plain_text
+from .region_share import FRAME_JS
 
 #: Saved whole-world sheets a page can be built on, clean of caption bands so
 #: that a place's longitude and latitude fall where the sheet draws them.
@@ -339,20 +340,44 @@ def render_page(title: str, sheet: Image.Image, data: Dict[str, Any], overlay: s
     # place called "</script>" stays a name.
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     return (TEMPLATE.replace("{{TITLE}}", html.escape(title))
+            .replace("{{FRAME_JS}}", FRAME_JS)
             .replace("{{IMAGE}}", image).replace("{{OVERLAY}}", overlay)
             .replace("{{DATA}}", payload))
 
 
+def _region_places(world_dir: str, rows: List[Dict[str, Any]], home: Any) -> List[Dict[str, Any]]:
+    """A region world's places: its own capital, towns and castles, and of the
+    planet's rivers, ranges and other features those that lie in it."""
+    from .region_share import GROUPS, own_places
+    own = [{"id": f"regionplaces:{row['id']}", "name": row["name"], "group": GROUPS[row["class"]],
+            "label": {"capital": "Capital", "city": "City", "castle": "Castle"}.get(row["class"], "Town"),
+            "summary": f"{row['population']:,} people" if row["population"] else "",
+            "lat": round(row["lat"], 4), "lon": round(row["lon"], 4)} for row in own_places(world_dir)]
+    return own + [row for row in rows if row["group"] not in ("capital", "seat", "town", "realms", "cities")
+                  and home.holds(row["lon"], row["lat"])]
+
+
 def build(world_dir: str, source: str = "relief") -> Dict[str, Any]:
     """The page, and what went into it."""
-    sheet, relative = _sheet(world_dir, source)
+    from .region_share import home_map
+    home = home_map(world_dir)
+    if home is not None:
+        if source not in SOURCES:
+            raise ValueError(f"Choose a map for the page: {', '.join(SOURCES)}")
+        sheet, relative = home.picture(source, MAX_WIDTH, home.marks()), f"regions/{home.rid}"
+    else:
+        sheet, relative = _sheet(world_dir, source)
     world, rows = places(world_dir)
     spots = hotspots(world_dir)
+    if home is not None:
+        rows = _region_places(world_dir, rows, home)
+        spots = [row for row in spots if home.holds(row["lon"], row["lat"])]
     rows = spots + rows
     carried = dossiers(world_dir, rows)
     data = {"world": world, "map": SOURCES[source][0], "places": rows,
             "groups": _groups(rows), "width": sheet.width, "height": sheet.height,
-            "dossiers_left_out": carried["left_out"]}
+            "dossiers_left_out": carried["left_out"],
+            **({"frame": home.record()} if home is not None else {})}
     page = render_page(f"{world} — interactive map", sheet, data)
     return {"html": page, "places": len(rows), "hotspots": len(spots), "source": relative,
             "size": [sheet.width, sheet.height], "bytes": len(page.encode("utf-8")),
@@ -495,8 +520,10 @@ TEMPLATE = """<!doctype html>
   }
   sheet.width = data.width; sheet.height = data.height;
   function place(p) {
-    return { x: (p.lon + 180) / 360 * data.width, y: (90 - p.lat) / 180 * data.height };
+    var at = cvxAt(p.lon, p.lat, data.frame);
+    return { x: at[0] * data.width, y: at[1] * data.height };
   }
+{{FRAME_JS}}
   function apply() {
     layer.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.k + ')';
     layer.style.setProperty('--pin', String(1 / view.k));

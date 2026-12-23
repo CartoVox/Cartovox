@@ -923,6 +923,8 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
             max_source_bytes=source_limit,
             crop_frame=body.get("crop_frame") is not False,
             drawn=bool(body.get("drawn")),
+            # The canvas's own river lines, for what each detail can hold.
+            drawn_rivers=body.get("drawn_rivers"),
             complete_world=body.get("complete_world"),
             coverage_fraction=float(body.get("coverage_fraction", 0.68)),
             centre_latitude=float(body.get("centre_latitude", 0.0)),

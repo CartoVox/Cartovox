@@ -30,14 +30,14 @@ water downhill, and on an imported map the ground under it was invented
 without it: a drawn river crossed a generated ridge and stopped there, or
 drained back toward a hollow halfway along. So before the climate and the
 water are solved, :func:`shape_ground` grades every author river: each
-network drains toward the coast it reaches (else a drawn lake, else its
-lowest end), and every cell of it is cut to just below the cells upstream of
-it. Nothing is raised, except a lake rim that would otherwise leak. Each
-drawn lake is cut into a basin at its drawn extent, its level set by the
+river drains to the mouth it climbs least to reach (world/author_drainage.py),
+and every cell of it is cut to just below the cells upstream of it. On the
+author's own heights the heights win: no valley is opened beside a river,
+and one that would have to be cut through a ridge ends short of it and is
+counted. Each drawn lake is cut into a basin at its drawn extent, its level set by the
 river that leaves it, and drainage-basin outlines become the divides
-between rivers. With "Only my rivers" no generated channel is drawn in the
-ground that drains to the author's rivers; elsewhere the simulation still
-adds its own.
+between rivers. With "Only my rivers" the author's are the only channels drawn
+on their map; ground the world added round a smaller map keeps its own.
 """
 from __future__ import annotations
 
@@ -51,8 +51,8 @@ import numpy as np
 from PIL import Image
 
 SCHEMA_VERSION = 1
-#: "only-mine": inside what drains to the author's rivers, theirs are the
-#: only channels. "with-tributaries": generated tributaries join them.
+#: "only-mine": on the author's map theirs are the only channels.
+#: "with-tributaries": generated tributaries join them.
 MODES = ("only-mine", "with-tributaries")
 DEFAULT_MODE = "only-mine"
 #: Colours are matched within this RGB distance, as painted plate lines are.
@@ -71,12 +71,25 @@ LAKE_WIDTH_SHARE = .015
 LISTED_ENDS = 6
 #: A basin smaller than this share of the land is a gap between two lines.
 MIN_BASIN_SHARE = .002
-MAX_LAKES = 64
+#: Safety ceilings only, far past any drawn guide (a continent painted river
+#: by river is about 1,200 lines and 200 lakes): a guide is a whole river
+#: system, and every river and lake on it is kept. A scan noisy enough to
+#: reach them is told how many were left out, never cut silently.
+MAX_LAKES = 20000
 MAX_BASINS = 64
 MAX_POLYGON_POINTS = 400
-#: The guide's own ceiling on river lines, past drawn_rivers.MAX_RIVERS: a
-#: guide is usually a whole river system.
-MAX_RIVERS = 240
+from .drawn_rivers import MAX_RIVERS  # noqa: E402  (one limit for all of them)
+#: A lake is at least this many pixels of its paint: smaller is a speck of
+#: compression noise, not a pond.
+MIN_LAKE_PIXELS = 3
+#: With more than this share of its rim on a river's paint, a speck of the
+#: lakes' shade is that river's antialiased edge.
+POND_RIVER_SHARE = .3
+#: This share of the open sea in the lakes' colour is a painted sea.
+SEA_IN_LAKE_BLUE = .02
+#: Lines whose rims, filled in, leave fewer than this share of their pieces
+#: were dots of ink to begin with.
+DOTTED_SHARE = .6
 PREVIEW_WIDTH = 960
 #: Watery hues (OpenCV's 0-180 scale): a river colour among these is
 #: preferred to a line-like colour of another hue.
@@ -93,6 +106,12 @@ MAX_GROUPS = 10
 #: in their own blue cover about 0.04%).
 GROUP_SHARE = .0002
 PALETTE_LIMIT = 12
+#: A line's full ink is at least this share of its commonest shade.
+INK_SHARE = .2
+#: A paint within this RGB distance and hue of the ink picked for a role is
+#: offered as another shade of it.
+SHADE_REACH = 100
+SHADE_HUE = 8
 PALETTE_ROLES = ("river", "lake", "basin", "land", "sea", "ignore")
 
 
@@ -210,17 +229,22 @@ def colour_groups(picture: np.ndarray, land: np.ndarray) -> List[Dict[str, Any]]
     keys = (pixels[:, 0] // 8) * 1024 + (pixels[:, 1] // 8) * 32 + pixels[:, 2] // 8
     # Counted with each bin's neighbours: a compressed picture scatters one
     # paint over many nearby shades, none of which alone looks like much.
-    cube = np.pad(np.bincount(keys, minlength=32768).reshape(32, 32, 32), 1)
-    bins = sum(cube[1 + dr:33 + dr, 1 + dg:33 + dg, 1 + db:33 + db]
-               for dr in (-1, 0, 1) for dg in (-1, 0, 1) for db in (-1, 0, 1)).reshape(-1)
-    coords = np.stack([keys // 1024, (keys // 32) % 32, keys % 32], axis=1)
+
+    def with_beside(counts: np.ndarray) -> np.ndarray:
+        cube = np.pad(counts.reshape(32, 32, 32), 1)
+        return sum(cube[1 + dr:33 + dr, 1 + dg:33 + dg, 1 + db:33 + db]
+                   for dr in (-1, 0, 1) for dg in (-1, 0, 1) for db in (-1, 0, 1)).reshape(-1)
+
+    bins = with_beside(np.bincount(keys, minlength=32768))
+    # The colours of each bin's pixels added up, for their mean.
+    totals = np.stack([with_beside(np.bincount(keys, weights=pixels[:, channel], minlength=32768))
+                       for channel in range(3)], axis=1)
     raw: List[np.ndarray] = []
     for peak in np.argsort(bins, kind="stable")[::-1]:
         if bins[peak] < total * GROUP_SHARE or len(raw) >= 4 * MAX_GROUPS:
             break
         # The paint's own colour, not the bin's middle.
-        near = (np.abs(coords - (peak // 1024, (peak // 32) % 32, peak % 32)) <= 1).all(axis=1)
-        centre = pixels[near].mean(axis=0)
+        centre = totals[peak] / bins[peak]
         if any(np.linalg.norm(centre - other) < SAME_COLOUR for other in raw):
             continue
         raw.append(centre)
@@ -359,7 +383,19 @@ def _pick_colours(picture: np.ndarray, land: np.ndarray, chosen: Mapping[str, An
     if chosen.get("river_colour"):
         picked["river"], picked["river_source"] = parse_colour(chosen["river_colour"]), "chosen"
     elif watery or lined:
-        picked["river"], picked["river_source"] = parse_colour((watery or lined)[0]["hex"]), "detected"
+        best = (watery or lined)[0]
+        # On fine lines most pixels are the ink thinned toward the ground, so
+        # the largest shade is a pale one. The ink itself is the shade it is
+        # a blend of; read by the pale one, lines a pixel apart run together.
+        if np.asarray(land, bool).any():
+            ground = np.median(picture[np.asarray(land, bool)], axis=0).astype(float)
+            pale = np.asarray(parse_colour(best["hex"]), float)
+            full = [row for row in lined if row["share"] >= INK_SHARE * best["share"]
+                    and np.linalg.norm(parse_colour(row["hex"]) - ground) > np.linalg.norm(pale - ground)
+                    and _blend_of(pale, np.asarray(parse_colour(row["hex"]), float), ground)]
+            best = max(full, default=best, key=lambda row: float(
+                np.linalg.norm(parse_colour(row["hex"]) - ground)))
+        picked["river"], picked["river_source"] = parse_colour(best["hex"]), "detected"
     else:
         raise ValueError("No river colour could be found: no colour on this picture lies in "
                          "narrow lines, and it has no dark lines on a light background. "
@@ -382,14 +418,27 @@ def _pick_colours(picture: np.ndarray, land: np.ndarray, chosen: Mapping[str, An
         # the rivers' hue in another shade.
         # Filled areas inside the coastline in a colour of their own, but
         # not the ground itself (the colour covering most of the land).
+        # A blue that is not drawn in lines is the lakes, even when its
+        # ponds are too small to count as filled areas: on a compressed
+        # picture of a whole continent most lakes are a few pixels across
+        # and their edges smear, so only a fifth of the paint reads as fill.
         filled = [row for row in groups if (row["filled"] >= .5
+                                            or (row["filled"] >= .1 and row["line_like"] < LINE_LIKE / 2
+                                                and row["on_land"] >= .9
+                                                and _watery(parse_colour(row["hex"])))
                                             or (row["filled"] >= .25 and row["line_like"] < LINE_LIKE
                                                 and _watery(parse_colour(row["hex"]))))
                   and LAKE_INLAND_FILL[0] <= row["inland_fill"] < LAKE_INLAND_FILL[1]
+                  # Dots too small to be areas at all, in a blue that is
+                  # neither drawn in lines nor a shade of the rivers'.
+                  or (row["on_land"] >= .9 and row["line_like"] < .05
+                      and row["share"] >= LAKE_INLAND_FILL[0] and _watery(parse_colour(row["hex"]))
+                      and (river_grey or _hue_apart(_hue(parse_colour(row["hex"])), river_hue) > 15))]
+        filled = [row for row in filled if row["inland_fill"] < LAKE_INLAND_FILL[1]
                   and apart(row, picked["river"])
                   and (_watery(parse_colour(row["hex"]))
                        or max(parse_colour(row["hex"])) - min(parse_colour(row["hex"])) > 60)]
-        filled.sort(key=lambda row: row["inland_fill"], reverse=True)
+        filled.sort(key=lambda row: (row["inland_fill"], row["share"]), reverse=True)
         picked["lake_candidates"] = filled
         picked["lake"] = parse_colour(filled[0]["hex"]) if filled else None
         picked["lake_source"] = "detected" if filled else "none"
@@ -431,6 +480,25 @@ def _png_url(image: Image.Image) -> str:
     stream = io.BytesIO()
     image.save(stream, format="PNG", optimize=True)
     return "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode("ascii")
+
+
+def _shade_role(colour: Sequence[int], picked: Mapping[str, Any],
+                ground: Sequence[int]) -> Optional[str]:
+    """The role whose paint ``colour`` is another shade of, or None."""
+    def apart(a, b):
+        return float(np.linalg.norm(np.subtract(a, b, dtype=float)))
+
+    if max(colour) - min(colour) <= 60:
+        return None  # greys, the ground and its rims have no ink's hue
+    inks = {role: picked[role] for role in ("river", "lake", "basin") if picked.get(role) is not None}
+    near = sorted((apart(colour, ink), role) for role, ink in inks.items()
+                  if _hue_apart(_hue(colour), _hue(ink)) <= SHADE_HUE)
+    if not near or near[0][0] > SHADE_REACH:
+        return None
+    distance, role = near[0]
+    if len(near) > 1 and near[1][0] < 1.5 * distance:
+        return None  # between two paints of one hue: the author's to say
+    return role if distance < apart(colour, ground) and distance < apart(colour, (255, 255, 255)) else None
 
 
 def _review_palette(rgb: np.ndarray, picked: Mapping[str, Any],
@@ -491,6 +559,18 @@ def _review_palette(rgb: np.ndarray, picked: Mapping[str, Any],
                         guessed[key] = role
                         if picked.get(f"{role}_source") == "detected":
                             detected.add(key)
+        # A smeared or antialiased picture shows one ink as several paints.
+        # Its other shades are offered in its role too: left at Ignore, the
+        # body of every river would be dropped as soon as any role is changed.
+        # The palest, nearer the ground than the ink, stay out: they are the
+        # rims, and would run lines a pixel apart together.
+        for colour in colours:
+            key = hex_colour(colour)
+            if key in guessed:
+                continue
+            role = _shade_role(colour, picked, strongest)
+            if role:
+                guessed[key] = role
     rows = []
     for index, colour in enumerate(colours):
         locations = np.flatnonzero(indices == index)
@@ -560,6 +640,34 @@ def _claimed(rgb: np.ndarray, colour: Sequence[int], rivals: Sequence[Optional[S
 #: An antialiased pixel at least this far from the ground toward a line's
 #: ink is part of the line (a hairline is mostly such pixels).
 INK_BLEND = .3
+
+
+#: Shades this near the lakes' colour (RGB distance), and of its hue, are its
+#: paint smeared by compression: a cyan pond three pixels across is saved as
+#: a paler blue than a cyan lake.
+LAKE_SMEAR = 130
+LAKE_SMEAR_HUE = 12
+
+
+def _lake_shades(picked: Mapping[str, Any], rivals: Sequence[Optional[Sequence[int]]]
+                 ) -> List[Sequence[int]]:
+    """The lake colour and the picture's other shades of it: groups of its
+    hue, near it, and nearer it than any rival paint."""
+    from .tectonic_painted import parse_colour
+    lake = picked["lake"]
+    shades = [lake]
+
+    def apart(a, b):
+        return float(np.linalg.norm(np.subtract(a, b, dtype=float)))
+
+    for row in picked.get("candidates") or []:
+        colour = parse_colour(row["hex"])
+        if (SAME_COLOUR / 2 < apart(colour, lake) <= LAKE_SMEAR
+                and _hue_apart(_hue(colour), _hue(lake)) <= LAKE_SMEAR_HUE
+                and row["line_like"] < .3
+                and all(other is None or apart(colour, other) > apart(colour, lake) for other in rivals)):
+            shades.append(colour)
+    return shades
 
 
 def _ink_blends(rgb: np.ndarray, ground: Sequence[float],
@@ -646,57 +754,132 @@ def _area_specks(mask: np.ndarray, minimum: int) -> np.ndarray:
     return keep[labels]
 
 
+def _ponds(lakes: np.ndarray, river: np.ndarray, sea: np.ndarray, sure: int) -> np.ndarray:
+    """The lakes of a mask without the specks that are none. A piece of
+    ``sure`` pixels, three across somewhere, is a lake. Another, down to MIN_LAKE_PIXELS, is a
+    pond unless it lies along a river: a river's antialiased rim passes
+    through the lakes' shade on its way to the ground, in slivers that have
+    the river down one side, where a pond meets it only at its ends. A
+    speck on the coast is the painted sea showing past the coastline."""
+    import cv2
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(lakes.astype(np.uint8), connectivity=8)
+    square = np.ones((3, 3), np.uint8)
+    solid = np.zeros(count, bool)
+    solid[np.unique(labels[cv2.morphologyEx(lakes.astype(np.uint8), cv2.MORPH_OPEN, square) > 0])] = True
+    keep = (stats[:, cv2.CC_STAT_AREA] >= sure) & solid
+    keep[0] = False
+    coast = cv2.dilate(sea.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    for piece in np.flatnonzero((stats[:, cv2.CC_STAT_AREA] >= MIN_LAKE_PIXELS) & ~keep):
+        if piece == 0:
+            continue
+        left, top, wide, tall, _area = stats[piece]
+        window = (slice(max(0, top - 1), top + tall + 1), slice(max(0, left - 1), left + wide + 1))
+        own = labels[window] == piece
+        if (own & coast[window]).any():
+            continue
+        ring = _ring8(np.pad(own, 1))[1:-1, 1:-1]
+        keep[piece] = (river[window] & ring).sum() < POND_RIVER_SHARE * ring.sum()
+    return keep[labels]
+
+
 def _ring8(mask: np.ndarray) -> np.ndarray:
     """Cells beside ``mask`` (eight-connected), not wrapping."""
     import cv2
     return (cv2.dilate(mask.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & ~mask
 
 
+#: A network that already reaches a lake is joined on only across a gap this
+#: share of the full one: a break in its line, not the space to the next river.
+LAKE_GAP_SHARE = 1 / 3
+
+
 def _join_ends(lines: np.ndarray, lakes: np.ndarray, sea: np.ndarray, gap: float
                ) -> Tuple[np.ndarray, int]:
-    """The river lines with each end joined to the river, lake or coast it
-    stops short of, within ``gap`` of the width; and how many were joined."""
+    """The river lines with each network that stops short of the coast joined
+    to the river, lake or coast it stops short of, within ``gap`` of the
+    width; and how many were joined.
+
+    Only a network whose water has nowhere to go is joined, at its nearest
+    end, once. The other free ends of a network that reaches the coast are
+    its springs: on a map drawn river by river they lie a few pixels from
+    the springs of the next basin, across the divide, and joining those
+    would tie the whole continent into one river running through its
+    mountains.
+    """
     import cv2
     from .map_rivers import thin
-    from .tectonic_painted import _along, line_ends
+    from .tectonic_painted import line_ends
     height, width = lines.shape
     skeleton = thin(lines)
     out = lines.astype(np.uint8)
     reach = gap * width
     if reach < 1 or not skeleton.any():
         return lines, 0
-    targets_lake = np.argwhere(lakes | sea).astype(float)
-    river_points = np.argwhere(skeleton).astype(float)
+    drawn = lines | lakes
+    count, pieces = cv2.connectedComponents(drawn.astype(np.uint8), connectivity=8)
+    # The sea is piece 0 here: every piece touching it has its outlet.
+    target = np.where(drawn, pieces, -1)
+    target[sea & ~drawn] = 0
+    solid = skeleton | lakes | sea
+    outlet = np.zeros(count, bool)
+    outlet[0] = True
+    outlet[np.unique(pieces[_ring8(sea) & drawn])] = True
+    outlet[np.unique(pieces[sea & drawn])] = True
+    has_lake = np.zeros(count, bool)
+    has_lake[np.unique(pieces[lakes])] = True
+    has_lake[0] = False
     inset = cv2.distanceTransform(lines.astype(np.uint8), cv2.DIST_L2, 3)
-    joined = 0
+    ways = []
     for (row, column), away in line_ends(skeleton, spur=max(3, width // 100)):
-        near_water = (lakes | sea)[max(0, row - 1):row + 2, max(0, column - 1):column + 2]
-        if near_water.any():
+        own = int(pieces[row, column])
+        if outlet[own] or not lines[row, column]:
             continue
-        limit = reach + 2 * float(inset[row, column])
-        best = None
-        for points, own_check in ((river_points, True), (targets_lake, False)):
-            if not len(points):
-                continue
-            offset = points - (row, column)
-            distance = np.hypot(offset[:, 0], offset[:, 1])
-            near = np.nonzero((distance <= limit) & (offset @ away >= -.25 * distance))[0]
-            if not len(near):
-                continue
-            own = _along(skeleton, (row, column), int(2 * limit) + 2) if own_check else set()
-            for index in near[np.argsort(distance[near])]:
-                cell = (int(points[index][0]), int(points[index][1]))
-                if cell in own:
-                    continue
-                if best is None or distance[index] < best[0]:
-                    best = (float(distance[index]), cell)
-                break
-        if best is None or best[0] <= 1.5:
+        # A lake end is where the river meets its water, not a loose end.
+        if lakes[max(0, row - 1):row + 2, max(0, column - 1):column + 2].any():
             continue
-        cv2.line(out, (int(column), int(row)), (best[1][1], best[1][0]), 1,
-                 thickness=max(1, int(round(inset[row, column]))))
+        edge = float(inset[row, column])
+        limit = (reach * LAKE_GAP_SHARE if has_lake[own] else reach) + 2 * edge
+        far = int(limit) + 1
+        top, left = max(0, row - far), max(0, column - far)
+        window = (slice(top, row + far + 1), slice(left, column + far + 1))
+        near = np.argwhere(solid[window] & (target[window] >= 0) & (target[window] != own))
+        if not len(near):
+            continue
+        offset = near + (top - row, left - column)
+        distance = np.hypot(offset[:, 0], offset[:, 1])
+        ahead = (distance <= limit) & (offset @ away >= -.25 * distance)
+        # The nearest of every other piece ahead: the nearest may turn out
+        # to be this one's own by the time its turn comes.
+        indices = np.flatnonzero(ahead)[np.argsort(distance[ahead], kind="stable")]
+        cells = near[indices] + (top, left)
+        others, first = np.unique(target[cells[:, 0], cells[:, 1]], return_index=True)
+        for other, index, cell in zip(others.tolist(), indices[first].tolist(), cells[first]):
+            ways.append((float(distance[index]), own, other, (row, column),
+                         (int(cell[0]), int(cell[1])), max(1, int(round(edge)))))
+    ways.sort()
+    parent = list(range(count))
+
+    def find(piece: int) -> int:
+        while parent[piece] != piece:
+            parent[piece] = parent[parent[piece]]
+            piece = parent[piece]
+        return piece
+
+    joined = 0
+    for _distance, own, other, start, end, thickness in ways:
+        a, b = find(own), find(other)
+        if a == b or outlet[a]:
+            continue
+        parent[a] = b
+        outlet[b] |= outlet[a]
+        cv2.line(out, (start[1], start[0]), (end[1], end[0]), 1, thickness=thickness)
         joined += 1
     return out > 0, joined
+
+
+#: More line ends than this in one place are a texture (a dithered or noisy
+#: picture's speckle), not rivers meeting: none of them runs on into another.
+MAX_MEETING = 64
 
 
 def _merge_at_junctions(lines: List[List[Tuple[int, int]]]) -> List[List[Tuple[int, int]]]:
@@ -712,35 +895,52 @@ def _merge_at_junctions(lines: List[List[Tuple[int, int]]]) -> List[List[Tuple[i
         return vector / norm if norm else vector
 
     lines = [list(line) for line in lines if len(line) >= 2]
-    changed = True
-    while changed:
-        changed = False
-        ends: Dict[Tuple[int, int], List[Tuple[int, bool]]] = {}
-        for index, line in enumerate(lines):
-            ends.setdefault(tuple(line[0]), []).append((index, True))
-            ends.setdefault(tuple(line[-1]), []).append((index, False))
-        for node, meeting in ends.items():
-            if len(meeting) < 3:
+    nodes: Dict[Tuple[int, int], List[Tuple[int, bool]]] = {}
+    for index, line in enumerate(lines):
+        nodes.setdefault(tuple(line[0]), []).append((index, True))
+        nodes.setdefault(tuple(line[-1]), []).append((index, False))
+    # Which end each end runs on into; a chain of them is one river.
+    on: Dict[Tuple[int, bool], Tuple[int, bool]] = {}
+    chain = list(range(len(lines)))
+
+    def find(index: int) -> int:
+        while chain[index] != index:
+            chain[index] = chain[chain[index]]
+            index = chain[index]
+        return index
+
+    for meeting in nodes.values():
+        if not 3 <= len(meeting) <= MAX_MEETING:
+            continue
+        ways = [direction(lines[index], at_start) for index, at_start in meeting]
+        opposite = sorted((float(a @ b), i, j) for i, a in enumerate(ways)
+                          for j, b in enumerate(ways[i + 1:], i + 1))
+        free = set(range(len(meeting)))
+        for turn, i, j in opposite:
+            if turn > -.2 or len(free) < 3:
+                break
+            a, b = meeting[i], meeting[j]
+            if i not in free or j not in free or find(a[0]) == find(b[0]):
                 continue
-            best = None
-            for i in range(len(meeting)):
-                for j in range(i + 1, len(meeting)):
-                    (a, a_start), (b, b_start) = meeting[i], meeting[j]
-                    if a == b:
-                        continue
-                    straight = float(direction(lines[a], a_start) @ direction(lines[b], b_start))
-                    if best is None or straight < best[0]:
-                        best = (straight, meeting[i], meeting[j])
-            if best is None or best[0] > -.2:
+            on[a], on[b] = b, a
+            chain[find(a[0])] = find(b[0])
+            free -= {i, j}
+    merged, used = [], set()
+    for index in range(len(lines)):
+        for at_start in (True, False):
+            if index in used or (index, at_start) in on:
                 continue
-            (a, a_start), (b, b_start) = best[1], best[2]
-            first = lines[a][::-1] if a_start else lines[a]
-            second = lines[b] if b_start else lines[b][::-1]
-            lines[a] = first + second[1:]
-            del lines[b]
-            changed = True
-            break
-    return lines
+            # From a free end, along each segment and on into the next.
+            path: List[Tuple[int, int]] = []
+            here: Optional[Tuple[int, bool]] = (index, at_start)
+            while here is not None:
+                segment, forward = here
+                used.add(segment)
+                cells = lines[segment] if forward else lines[segment][::-1]
+                path.extend(cells[1:] if path else cells)
+                here = on.get((segment, not forward))
+            merged.append(path)
+    return merged
 
 
 def _without_stairs(skeleton: np.ndarray) -> np.ndarray:
@@ -767,79 +967,101 @@ def _trace(skeleton: np.ndarray, spur: int) -> List[List[Tuple[int, int]]]:
 
     A fork's cells (a little cluster where three lines meet) are one node,
     each line ending at its middle; a burr shorter than ``spur`` cells from
-    a fork to a free end is left out."""
+    a fork to a free end is left out. Every step between two cells is walked
+    once, so a picture that is all speckle costs no more than its cells."""
     import cv2
     height, width = skeleton.shape
-    s = np.pad(skeleton, 1)
-    degree = sum(np.roll(np.roll(s, dy, 0), dx, 1).astype(np.uint8)
-                 for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx)[1:-1, 1:-1]
-    fork = skeleton & (degree >= 3)
-    count, clusters = cv2.connectedComponents(fork.astype(np.uint8), connectivity=8)
-    centre = {label: tuple(int(round(v)) for v in np.argwhere(clusters == label).mean(axis=0))
-              for label in range(1, count)}
-    cells = {(int(r), int(c)) for r, c in np.argwhere(skeleton)}
+    s = np.pad(np.asarray(skeleton, bool), 1)
+    degrees = sum(np.roll(np.roll(s, dy, 0), dx, 1).astype(np.uint8)
+                  for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx)
+    count, clusters = cv2.connectedComponents((s & (degrees >= 3)).astype(np.uint8), connectivity=8)
+    fork = np.flatnonzero(clusters)
+    label = clusters.ravel()[fork]
+    size = np.maximum(np.bincount(label, minlength=count), 1)
+    centre = [(int(round(r)), int(round(c))) for r, c in zip(
+        (np.bincount(label, weights=fork // (width + 2) - 1, minlength=count) / size).tolist(),
+        (np.bincount(label, weights=fork % (width + 2) - 1, minlength=count) / size).tolist())]
+    # Cells by their place in the padded sheet; a step is the cell above or
+    # to the left of the other and which of its four ways on it is.
+    across = width + 2
+    here, degree, node = s.ravel().tobytes(), degrees.ravel().tobytes(), clusters.ravel()
+    ways = ((-across - 1, 3), (-across, 2), (-across + 1, 1), (-1, 0),
+            (1, 0), (across - 1, 1), (across, 2), (across + 1, 3))
+    walked = bytearray(4 * len(here))
 
     def around(cell):
-        r, c = cell
-        for dy in (-1, 0, 1):
-            for dx in (-1, 0, 1):
-                if (dy or dx) and (r + dy, c + dx) in cells:
-                    yield (r + dy, c + dx)
+        """The cells beside one and the step to each."""
+        return [(cell + way, 4 * (cell if way > 0 else cell + way) + turn)
+                for way, turn in ways if here[cell + way]]
 
-    def node(cell):
-        return clusters[cell] if fork[cell] else 0
+    def place(cell):
+        return (cell // across - 1, cell % across - 1)
 
-    walked = set()
     lines = []
-    starts = [cell for cell in cells if fork[cell] or degree[cell] <= 1]
-    for start in sorted(starts):
-        for first in around(start):
-            if node(first) and node(first) == node(start):
-                continue
-            if frozenset((start, first)) in walked:
+    ends = s & ((clusters > 0) | (degrees <= 1))
+    for start in np.flatnonzero(ends).tolist():
+        begins = int(node[start])
+        for first, step in around(start):
+            if walked[step] or (begins and node[first] == begins):
                 continue
             line = [start, first]
-            walked.add(frozenset((start, first)))
+            walked[step] = 1
             previous, current = start, first
-            while not fork[current] and degree[current] == 2:
-                nxt = next((c for c in around(current) if c != previous), None)
-                if nxt is None or frozenset((current, nxt)) in walked:
+            while degree[current] == 2:
+                onward = next((row for row in around(current) if row[0] != previous), None)
+                if onward is None or walked[onward[1]]:
                     break
-                walked.add(frozenset((current, nxt)))
-                line.append(nxt)
-                previous, current = current, nxt
-            ends_at = [node(line[0]), node(line[-1])]
-            if (ends_at[0] == 0) != (ends_at[1] == 0) and len(line) < spur:
+                walked[onward[1]] = 1
+                line.append(onward[0])
+                previous, current = current, onward[0]
+            finishes = int(node[line[-1]])
+            if (begins == 0) != (finishes == 0) and len(line) < spur:
                 continue  # a burr
-            if ends_at[0]:
-                line[0] = centre[ends_at[0]]
-            if ends_at[1]:
-                line[-1] = centre[ends_at[1]]
-            lines.append(line)
+            path = [place(cell) for cell in line]
+            if begins:
+                path[0] = centre[begins]
+            if finishes:
+                path[-1] = centre[finishes]
+            lines.append(path)
     # Closed loops have no end or fork to start from.
-    for cell in sorted(cells):
-        if any(frozenset((cell, other)) in walked for other in around(cell)):
+    for cell in np.flatnonzero(s).tolist():
+        if any(walked[step] for _other, step in around(cell)):
             continue
-        loop = [cell]
+        loop, past = [cell], set()
         previous, current = None, cell
         while True:
-            nxt = next((c for c in around(current) if c != previous and c not in loop[1:]), None)
-            if nxt is None or frozenset((current, nxt)) in walked:
+            onward = next((row for row in around(current)
+                           if row[0] != previous and row[0] not in past), None)
+            if onward is None or walked[onward[1]]:
                 break
-            walked.add(frozenset((current, nxt)))
-            loop.append(nxt)
-            previous, current = current, nxt
+            walked[onward[1]] = 1
+            loop.append(onward[0])
+            past.add(onward[0])
+            previous, current = current, onward[0]
         if len(loop) > 2:
-            lines.append(loop)
+            lines.append([place(cell) for cell in loop])
     return lines
 
 
-def _polylines(lines: np.ndarray, *, minimum: int) -> List[Dict[str, Any]]:
+def _stroke(lines: np.ndarray) -> float:
+    """How wide the lines are drawn, in pixels: 0 without any."""
+    import cv2
+    count = int(lines.sum())
+    if not count:
+        return 0.0
+    # Area over length. The length is what thinning would leave, near enough
+    # the pixels at least as deep in the stroke as all their neighbours.
+    depth = cv2.distanceTransform(np.pad(lines, 1).astype(np.uint8), cv2.DIST_L2, 3)
+    ridge = (depth > 0) & (depth >= cv2.dilate(depth, np.ones((3, 3), np.uint8)))
+    return max(1.0, 2.0 * float(np.median(depth[ridge])) - .5)
+
+
+def _polylines(lines: np.ndarray, *, minimum: int, spur: int) -> List[Dict[str, Any]]:
     from .map_rivers import MAX_POINTS_PER_RIVER, _simplify, thin
     height, width = lines.shape
     skeleton = _without_stairs(thin(lines))
-    traced = _merge_at_junctions(_trace(skeleton, spur=max(4, 2 * minimum)))
-    tolerance = max(.75, min(height, width) * .0015)
+    traced = _merge_at_junctions(_trace(skeleton, spur=spur))
+    tolerance = max(.75, min(height, width) * .0008)
     rivers = []
     for line in traced:
         if len(line) < minimum:
@@ -855,33 +1077,45 @@ def _polylines(lines: np.ndarray, *, minimum: int) -> List[Dict[str, Any]]:
                        "points": [[round((x + .5) / width, 6), round((y + .5) / height, 6)]
                                   for x, y in simplified]})
     rivers.sort(key=lambda row: -row["cells"])
-    return rivers[:MAX_RIVERS]
+    return rivers
 
 
-def _polygons(mask: np.ndarray, *, limit: int, minimum: int) -> List[Dict[str, Any]]:
-    """Each piece of ``mask`` as its outline, in sheet fractions."""
+def _polygons(mask: np.ndarray, *, minimum: int) -> List[Dict[str, Any]]:
+    """Each piece of ``mask`` of at least ``minimum`` pixels as its outline,
+    in sheet fractions, largest first. A piece too small for its outline to
+    enclose anything (a pond two or three pixels across) is its pixels'
+    bounding box, so it stays a lake rather than a line."""
     import cv2
     height, width = mask.shape
-    contours, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL,
-                                   cv2.CHAIN_APPROX_SIMPLE)
+    pieces, labels, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=8)
     rows = []
-    for contour in contours:
-        area = float(cv2.contourArea(contour))
+    for piece in range(1, pieces):
+        area = int(stats[piece, cv2.CC_STAT_AREA])
         if area < minimum:
             continue
-        epsilon = max(.75, .0015 * min(height, width))
-        ring = cv2.approxPolyDP(contour, epsilon, True).reshape(-1, 2)
-        while len(ring) > MAX_POLYGON_POINTS:
-            epsilon *= 1.5
-            ring = cv2.approxPolyDP(contour, epsilon, True).reshape(-1, 2)
-        if len(ring) < 3:
-            continue
+        x0, y0 = int(stats[piece, cv2.CC_STAT_LEFT]), int(stats[piece, cv2.CC_STAT_TOP])
+        w, h = int(stats[piece, cv2.CC_STAT_WIDTH]), int(stats[piece, cv2.CC_STAT_HEIGHT])
+        ring = None
+        if min(w, h) >= 3:
+            own = (labels[y0:y0 + h, x0:x0 + w] == piece).astype(np.uint8)
+            contours, _ = cv2.findContours(own, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            contour = max(contours, key=cv2.contourArea)
+            epsilon = max(.75, .0015 * min(height, width))
+            ring = cv2.approxPolyDP(contour, epsilon, True).reshape(-1, 2).astype(float)
+            while len(ring) > MAX_POLYGON_POINTS:
+                epsilon *= 1.5
+                ring = cv2.approxPolyDP(contour, epsilon, True).reshape(-1, 2).astype(float)
+            ring = ring + (x0, y0) if len(ring) >= 3 and cv2.contourArea(ring.astype(np.float32)) > 0 else None
+        if ring is None:
+            # The pixels' own box: its corners are pixel edges, not centres.
+            ring = np.array([[x0 - .5, y0 - .5], [x0 + w - .5, y0 - .5],
+                             [x0 + w - .5, y0 + h - .5], [x0 - .5, y0 + h - .5]])
         rows.append({"area": area, "points": [[round((x + .5) / width, 6), round((y + .5) / height, 6)]
                                               for x, y in ring]})
     rows.sort(key=lambda row: -row["area"])
     for row in rows:
         row.pop("area")
-    return rows[:limit]
+    return rows
 
 
 def read(data: bytes, filename: str, main_source: Mapping[str, Any],
@@ -910,7 +1144,9 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
     picked: Dict[str, Any] = {}
     if legend:
         for role in ("river", "lake", "basin"):
-            picked[role] = next((parse_colour(key) for key, value in legend.items() if value == role), None)
+            # The fullest of a role's shades is its ink.
+            picked[role] = max((parse_colour(key) for key, value in legend.items() if value == role),
+                               key=lambda colour: max(colour) - min(colour), default=None)
             picked[f"{role}_source"] = "chosen" if picked[role] is not None else "none"
     else:
         try:
@@ -925,7 +1161,8 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
     if not legend and "colour_count" in chosen:
         legend = {row["hex"]: row["role"] for row in palette["rows"]}
         for role in ("river", "lake", "basin"):
-            picked[role] = next((parse_colour(key) for key, value in legend.items() if value == role), None)
+            picked[role] = max((parse_colour(key) for key, value in legend.items() if value == role),
+                               key=lambda colour: max(colour) - min(colour), default=None)
             if picked[role] is None:
                 picked[f"{role}_source"] = "none"
     # An explicit legend places each pixel under its nearest paint. The
@@ -945,8 +1182,11 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
             raise RiverGuideError(f"Nothing on the river guide is within the colour tolerance of "
                                   f"{hex_colour(picked['river'])}. Pick the river colour again or "
                                   "raise the tolerance.", palette)
-        painted = (_claimed(picture, picked["lake"], [picked["river"], picked.get("basin"), *backdrops],
-                            tolerance) if picked.get("lake") is not None else np.zeros_like(river))
+        painted = np.zeros_like(river)
+        if picked.get("lake") is not None:
+            rivals = [picked["river"], picked.get("basin"), *backdrops]
+            for shade in _lake_shades(picked, rivals):
+                painted |= _claimed(picture, shade, rivals, tolerance)
         basin_lines = (_claimed(picture, picked["basin"], [picked["river"], picked.get("lake"), *backdrops],
                                 tolerance) if picked.get("basin") is not None else np.zeros_like(river))
     # A hairline drawn antialiased reads as dots of its colour with paler
@@ -970,8 +1210,8 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
         # neighbours, not the pale rim of a lake that shares the blue.
         beside = np.ones((3, 3), np.uint8)
         off_lakes = ~(cv2.dilate(painted.astype(np.uint8), beside) > 0)
-        river |= (blends["river"] & away & off_lakes
-                  & (cv2.dilate(river.astype(np.uint8), beside) > 0))
+        rims = (blends["river"] & away & off_lakes
+                & (cv2.dilate(river.astype(np.uint8), beside) > 0))
         basin_lines |= blends["basin"] & away & ~river
     bridge = np.ones((3, 3), np.uint8)
 
@@ -980,8 +1220,17 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
         count = int(mask.sum())
         return count > 0 and (cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN, bridge) > 0).sum() < .3 * count
 
-    if hairline(river & land):
-        river = (cv2.morphologyEx(river.astype(np.uint8), cv2.MORPH_CLOSE, bridge) > 0) & ~painted
+    def pieces_of(mask: np.ndarray) -> int:
+        return cv2.connectedComponents((mask & land).astype(np.uint8), connectivity=8)[0] - 1
+
+    if land.any():
+        whole = river | rims
+        if hairline(whole & land):
+            whole = (cv2.morphologyEx(whole.astype(np.uint8), cv2.MORPH_CLOSE, bridge) > 0) & ~painted
+        # Lines that are whole already are left as they are: filled out, two
+        # rivers drawn a few pixels apart would be tied together by rungs.
+        if pieces_of(whole) < DOTTED_SHARE * pieces_of(river):
+            river = whole
     if hairline(basin_lines & land):
         basin_lines = (cv2.morphologyEx(basin_lines.astype(np.uint8), cv2.MORPH_CLOSE, bridge) > 0) & ~river
     # Drawn wider than any river, the river colour is a lake.
@@ -997,8 +1246,17 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
                                     np.ones((3, 3), np.uint8)) > 0) & ~river
         # A lake in its own paint that outlasts the sliver opening is a lake,
         # however small: a map's ponds are a few pixels across.
-        lakes |= _area_specks(_inland_fills(painted, inland, size), max(9, (max(3, size // 3) | 1) ** 2))
-    speck = max(3, int(round(.006 * width)))
+        # Paint along the coast is doubted only where the sea is in the lakes'
+        # blue; on a black or white sea a lake may reach the shore.
+        open_sea = ~inland
+        blue_sea = bool(open_sea.any()) and float(painted[open_sea].mean()) >= SEA_IN_LAKE_BLUE
+        fills = _inland_fills(painted, inland, size) if blue_sea else painted & inland
+        lakes |= _ponds(fills, river, sea if blue_sea else np.zeros_like(sea), max(9, size * size))
+    # What is too short to be a river is judged by how wide the lines are
+    # drawn: twelve pixels are a smudge of a broad brush and a whole river of
+    # a fine pen.
+    stroke = _stroke(river & land & ~lakes)
+    speck = int(np.clip(round(3 * stroke), 4, max(4, round(.006 * width))))
     count, labels, stats, _ = cv2.connectedComponentsWithStats(
         (river & ~lakes).astype(np.uint8), connectivity=8)
     reach = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT])
@@ -1007,7 +1265,9 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
     lines = keep[labels] & land
     lines, joined = _join_ends(lines, lakes, sea, gap)
     lines &= land
-    rivers = _polylines(lines & ~lakes, minimum=max(3, short // 200))
+    shortest = int(np.clip(round(2 * stroke), 3, max(3, short // 200)))
+    rivers = _polylines(lines & ~lakes, minimum=shortest,
+                        spur=int(np.clip(round(2 * stroke), 3, max(4, 2 * shortest))))
     if not rivers and not lakes.any() and not (basin_lines & land).any():
         raise RiverGuideError("No river lines or lakes were found inside your coastline. Check the "
                               "guide shows the same area as the main map, or pick the river colour.",
@@ -1019,7 +1279,8 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
     coast = _ring8(sea) & water
     lake_touch = (_ring8(lakes) | lakes) & lines
     reaching = set(np.unique(piece_labels[coast | lake_touch]).tolist()) - {0}
-    inland = [label for label in range(1, pieces) if label not in reaching]
+    # A pond with no river is a lake standing by itself, not a lost network.
+    inland = sorted(set(np.unique(piece_labels[lines & ~lakes]).tolist()) - reaching - {0})
     from .map_rivers import thin
     from .tectonic_painted import line_ends
     skeleton = thin(lines & ~lakes)
@@ -1028,13 +1289,16 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
                  if piece_labels[row, column] in inland]
     basins: List[Dict[str, Any]] = []
     if basin_lines.any():
-        basin_lines = _area_specks(basin_lines & ~river, speck)
+        basin_lines = _area_specks(basin_lines & ~river, max(3, int(round(.006 * width))))
         divides = cv2.dilate(basin_lines.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
         regions = land & ~divides
         minimum = max(16, int(MIN_BASIN_SHARE * land.sum()))
         if basin_lines.any():
-            basins = _polygons(regions, limit=MAX_BASINS, minimum=minimum)
-    lake_rows = _polygons(lakes, limit=MAX_LAKES, minimum=4)
+            basins = _polygons(regions, minimum=minimum)[:MAX_BASINS]
+    lake_rows = _polygons(lakes, minimum=MIN_LAKE_PIXELS)
+    # Only a scan far noisier than any drawing reaches these: said, not hidden.
+    over_ceiling = {"rivers": max(0, len(rivers) - MAX_RIVERS), "lakes": max(0, len(lake_rows) - MAX_LAKES)}
+    rivers, lake_rows = rivers[:MAX_RIVERS], lake_rows[:MAX_LAKES]
     notes = []
     if joined:
         notes.append(f"{joined} river end{'' if joined == 1 else 's'} stopping short of a river, "
@@ -1073,6 +1337,7 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
         "river_count": len(rivers), "lake_count": len(lake_rows), "basin_count": len(basins),
         "lake_share_of_land": round(float(lakes.sum() / land_cells), 4),
         "river_share_of_land": round(float((lines & ~lakes).sum() / land_cells), 4),
+        "left_out": over_ceiling,
         "joined_ends": int(joined), "inland_networks": len(inland),
         "open_ends": [[round(r, 4), round(c, 4)] for r, c in open_ends[:LISTED_ENDS]],
         "open_end_count": len(open_ends),
@@ -1094,7 +1359,7 @@ def summary_line(rivers: int, lakes: int, basins: int, mode: str) -> str:
              f"{lakes} lake{'' if lakes == 1 else 's'}"]
     if basins:
         parts.append(f"{basins} drainage basin{'' if basins == 1 else 's'}")
-    tail = ("only your rivers are drawn where water reaches them" if mode == "only-mine"
+    tail = ("only your rivers and lakes are drawn on your map" if mode == "only-mine"
             else "generated tributaries may join your rivers")
     return f"{', '.join(parts)}; {tail}."
 
@@ -1168,9 +1433,6 @@ RIM_MARGIN_M = .5
 #: shore, never deeper than LAKE_MAX_DEPTH_M.
 LAKE_DEPTH_M = 12.0
 LAKE_MAX_DEPTH_M = 120.0
-#: A river end this many cells from another river, a lake or the coast is
-#: graded on into it.
-JOIN_CELLS = 2
 #: Drainage-basin outlines: the ground rises toward a basin's outline by up
 #: to this much, so the divides between rivers lie where they were drawn.
 BASIN_LIFT_M = 120.0
@@ -1203,38 +1465,6 @@ def _neighbours(cell: int, width: int, height: int):
         r = row + dy
         if 0 <= r < height:
             yield r * width + (column + dx) % width
-
-
-def _components(mask: np.ndarray, width: int, height: int) -> List[List[int]]:
-    seen = np.zeros(mask.size, bool)
-    out = []
-    for start in np.flatnonzero(mask):
-        if seen[start]:
-            continue
-        seen[start] = True
-        component = [int(start)]
-        for cell in component:
-            for other in _neighbours(cell, width, height):
-                if mask[other] and not seen[other]:
-                    seen[other] = True
-                    component.append(other)
-        out.append(component)
-    return out
-
-
-def _segment(a: int, b: int, width: int) -> List[int]:
-    """Cells on the straight way from ``a`` to ``b``, the short way round."""
-    (ra, ca), (rb, cb) = divmod(a, width), divmod(b, width)
-    if cb - ca > width / 2:
-        cb -= width
-    elif ca - cb > width / 2:
-        cb += width
-    steps = max(abs(rb - ra), abs(cb - ca))
-    cells = []
-    for index in range(1, steps):
-        t = index / steps
-        cells.append(int(round(ra + (rb - ra) * t)) * width + int(round(ca + (cb - ca) * t)) % width)
-    return cells
 
 
 def lake_mask(guide: Optional[Mapping[str, Any]], width: int, height: int) -> np.ndarray:
@@ -1270,27 +1500,71 @@ def line_mask(lines: Sequence[Mapping[str, Any]], width: int, height: int) -> np
     return mask.reshape(height, width)
 
 
+#: Where the heights are the author's own, a river may be cut through a sill
+#: up to this far below the lowest ground beside it. A cell's height is one
+#: sample of ground a river was drawn finely across, so small sills are the
+#: grid's; past this a cut is a canyon nobody drew, and the river ends short.
+CLIMB_M = 300.0
+
+
+def author_heights(report: Optional[Mapping[str, Any]]) -> bool:
+    """Whether an import's land heights are the author's (a heightmap, a file
+    of heights in metres, an Azgaar or Merak map), not relief borrowed from
+    the generated world into their coastline."""
+    from .terrain_import import METRES_KIND
+    mapping = (report or {}).get("mapping") or {}
+    if mapping.get("kind") == METRES_KIND:
+        return True
+    source = ((mapping.get("height_sources") or {}).get("land") or {}).get("source")
+    return (str(mapping.get("applied_image_mode") or "") == "heightfield"
+            and "borrowed_relief_drainage" not in mapping and source != "generated")
+
+
+def author_network(grid, elevation: np.ndarray, land: np.ndarray,
+                   lines: Sequence[Mapping[str, Any]], guide: Optional[Mapping[str, Any]] = None,
+                   *, heights_win: bool = False):
+    """Which way every author river runs on this ground, and the cells of
+    the lakes (world/author_drainage.py). Decided once, on the ground as it
+    was imported; every later stage follows it."""
+    from .author_drainage import drain, lake_numbers
+    from .river_inclusion import line_cells
+    width, height = grid.w, grid.h
+    land = np.asarray(land, bool)
+    ground = np.asarray(elevation, float)
+    numbers, lakes = lake_numbers((guide or {}).get("lakes") or [], land.ravel(), width)
+    if heights_win:
+        # The river's own bed is the lowest ground within a cell of its line.
+        from .river_inclusion import _lowest_beside
+        ground = _lowest_beside(np.where(land, ground, np.inf))
+    paths = [line_cells(operation, width, height) for operation in lines]
+    network = drain(ground.ravel(), land.ravel(), paths, numbers, width,
+                    climb_m=CLIMB_M if heights_win else np.inf)
+    network.lakes = lakes
+    network.heights_win = heights_win
+    return network
+
+
 def shape_ground(grid, elevation: np.ndarray, land: np.ndarray,
                  lines: Sequence[Mapping[str, Any]], guide: Optional[Mapping[str, Any]] = None,
                  *, basins: bool = True, lake_depth_m: float = 60.0,
-                 levels: Optional[Mapping[int, float]] = None
+                 levels: Optional[Mapping[int, float]] = None, network=None
                  ) -> Tuple[np.ndarray, Dict[str, Any]]:
     """The ground graded so the author's rivers and lakes hold their water.
 
     ``lines`` are the import's river lines (:func:`author_lines`); ``guide``
-    the river guide's placed lakes and basins (:func:`guide_from_recipe`).
-    Each connected network of rivers and lakes drains toward the coast it
-    reaches -- by a river end there if one is, else the lowest cell beside
-    the sea -- else toward a lake it holds, else toward its own lowest end.
-    A river end within JOIN_CELLS of another network or the sea is graded
-    on into it. Every cell is cut to STEP_M below the cells upstream of it
-    (never below FLOOR_M on land), and the land beside the rivers is held
-    under a valley side (:func:`_valleys`). Each lake is then cut to a basin
-    at its drawn extent: its level is where the river leaves it (or its
-    lowest rim), its rim is held above that -- the one place anything is
-    raised, by RIM_MARGIN_M, where the rim would otherwise leak -- and its
-    floor deepens away from the shore to ``lake_depth_m`` in the middle, so
-    it counts as a lake. With ``basins`` the ground of each drawn basin that
+    the river guide's placed lakes and basins (:func:`guide_from_recipe`);
+    ``network`` which way they run (:func:`author_network`, found here when
+    not given). Every river cell is cut to STEP_M below the cells upstream
+    of it (never below FLOOR_M on land). On relief the world made itself the
+    land beside the rivers is held under a valley side (:func:`_valleys`),
+    so a generated range the river was drawn across opens into a valley; on
+    the author's own heights nothing beside a river is touched, and a river
+    is not cut through ground CLIMB_M above it.
+
+    Each lake is a basin at its drawn extent. Its level is where the river
+    leaves it, or its lowest rim; its rim is held above that, and its floor
+    deepens away from the shore to ``lake_depth_m`` in the middle, so it
+    counts as a lake. With ``basins`` the ground of each drawn basin that
     holds a river rises toward its outline, so the divides lie there.
     ``levels`` (a lake's ``key`` to its ``level_m``, from an earlier pass)
     holds each lake at that level: its outlet and rim are put back where
@@ -1302,175 +1576,139 @@ def shape_ground(grid, elevation: np.ndarray, land: np.ndarray,
     z = z0.ravel().copy()
     original = z0.ravel()
     land_flat = np.asarray(land, bool).ravel()
-    river = line_mask(lines, width, height).ravel() & land_flat
-    lakes = lake_mask(guide, width, height).ravel() & land_flat
-    sea = ~land_flat
-    from .river_inclusion import _beside
-    near_sea = _beside(sea, width, height) & land_flat
-    # A lake keeps a shore between it and the sea.
-    lakes &= ~near_sea
-    network = river | lakes
-    report: Dict[str, Any] = {"line_cells": int(river.sum()), "lake_cells": int(lakes.sum()),
-                              "networks": 0, "to_sea": 0, "to_lake": 0, "inland": 0,
-                              "joined_ends": 0, "lakes": []}
-    if not network.any():
+    if network is None:
+        network = author_network(grid, z0, land, lines, guide)
+    down, number = network.down, network.lake
+    river = (down != -2) & (number == 0)
+    heights_win = bool(getattr(network, "heights_win", False))
+    report: Dict[str, Any] = {"line_cells": int(river.sum()), "lake_cells": int((number > 0).sum()),
+                              "networks": network.to_sea + network.to_lake + network.inland,
+                              "to_sea": network.to_sea, "to_lake": network.to_lake,
+                              "inland": network.inland, "joined_ends": network.joined_ends,
+                              "heights_win": heights_win,
+                              "ended_short": len(network.parted), "lakes": []}
+    if not network.order:
         return z0.copy(), report
-    # Ends stopping just short of another network or the coast join it.
-    pieces = _components(network, width, height)
-    owner = np.full(z.size, -1, np.int64)
-    for index, piece in enumerate(pieces):
-        owner[piece] = index
-    joins = np.zeros(z.size, bool)
-    for index, piece in enumerate(pieces):
-        if near_sea[piece].any():
-            continue
-        for cell in piece:
-            if lakes[cell] or sum(1 for other in _neighbours(cell, width, height) if network[other]) > 1:
-                continue
-            row, column = divmod(cell, width)
-            best = None
-            for dy in range(-JOIN_CELLS - 1, JOIN_CELLS + 2):
-                for dx in range(-JOIN_CELLS - 1, JOIN_CELLS + 2):
-                    r = row + dy
-                    if not (0 <= r < height) or max(abs(dy), abs(dx)) > JOIN_CELLS + 1:
-                        continue
-                    other = r * width + (column + dx) % width
-                    if (network[other] and owner[other] != index) or sea[other]:
-                        apart = max(abs(dy), abs(dx))
-                        if best is None or apart < best[0]:
-                            best = (apart, other)
-            if best is None:
-                continue
-            path = [c for c in _segment(cell, best[1], width) if land_flat[c]]
-            joins[path] = True
-            report["joined_ends"] += 1
-    network |= joins & land_flat
-    order_rank = -np.arange(z.size)
-    graded = []
-    for piece in _components(network, width, height):
-        report["networks"] += 1
-        members = set(piece)
-        degree = {cell: sum(1 for other in _neighbours(cell, width, height) if other in members)
-                  for cell in piece}
-        ends = [cell for cell in piece if degree[cell] <= 1 and not lakes[cell]]
-        coastal = [cell for cell in piece if near_sea[cell]]
-        if coastal:
-            end_set = set(ends)
-            pool = [cell for cell in coastal if cell in end_set] or coastal
-            outlet = min(pool, key=lambda cell: (original[cell], order_rank[cell]))
-            report["to_sea"] += 1
-        elif lakes[piece].any():
-            outlet = min((cell for cell in piece if lakes[cell]), key=lambda cell: original[cell])
-            report["to_lake"] += 1
-        else:
-            outlet = min(ends or piece, key=lambda cell: (original[cell], order_rank[cell]))
-            report["inland"] += 1
-        distance = {outlet: 0}
-        queue = deque([outlet])
-        order = []
-        while queue:
-            cell = queue.popleft()
-            order.append(cell)
-            for other in _neighbours(cell, width, height):
-                if other in members and other not in distance:
-                    distance[other] = distance[cell] + 1
-                    queue.append(other)
-        parent = {}
-        for cell in order[1:]:
-            closer = [other for other in _neighbours(cell, width, height)
-                      if distance.get(other, -1) == distance[cell] - 1]
-            parent[cell] = min(closer, key=lambda other: (original[other], other))
-        floor = {cell: FLOOR_M + FLOOR_RISE_M * distance[cell] for cell in order}
-        # From the heads down: every cell below the cells above it.
-        lowest_above: Dict[int, float] = {}
-        for cell in reversed(order):
-            want = original[cell]
+    distance: Dict[int, int] = {}
+    members: Dict[int, List[int]] = {}
+    for cell in network.order:
+        below = int(down[cell])
+        distance[cell] = distance[below] + 1 if below >= 0 else 0
+        if number[cell]:
+            members.setdefault(int(number[cell]), []).append(cell)
+
+    def floor(cell: int) -> float:
+        return FLOOR_M + FLOOR_RISE_M * distance[cell]
+
+    # A lake's outlet is the cell its first-reached cell drains to; its rim
+    # the land round it that no river runs over.
+    rims: Dict[int, List[int]] = {}
+    exits: Dict[int, int] = {}
+    for lake, cells in members.items():
+        exits[lake] = int(down[cells[0]])
+        rims[lake] = sorted({other for cell in cells for other in _neighbours(cell, width, height)
+                             if number[other] != lake and land_flat[other] and down[other] == -2})
+    level: Dict[int, float] = {}
+    lowest_above: Dict[int, float] = {}
+    into_lake: Dict[int, float] = {}
+    sill: Dict[int, float] = {}
+    # From the heads down: every cell below the cells above it.
+    for cell in reversed(network.order):
+        lake = int(number[cell])
+        below = int(down[cell])
+        if not lake:
+            want = sill[cell] if cell in sill else original[cell]
             if cell in lowest_above:
                 want = min(want, lowest_above[cell] - STEP_M)
-            if land_flat[cell] and original[cell] > 0:
-                want = max(want, floor[cell])
+            if original[cell] > 0:
+                want = max(want, floor(cell))
             z[cell] = want
-            if cell in parent:
-                below = parent[cell]
-                lowest_above[below] = min(lowest_above.get(below, np.inf), z[cell])
-        graded.append((order, parent, distance, floor, members))
-    # The valleys: no ground beside an author river stands higher than the
-    # river's own level plus a valley side rising VALLEY_SLOPE_M_PER_KM, so a
-    # generated range the river was drawn across opens into a valley rather
-    # than a slot, and the land round each river drains to it.
-    z = _valleys(grid, z.reshape(height, width), land_flat.reshape(height, width),
-                 network.reshape(height, width) & ~lakes.reshape(height, width)).ravel()
-    for order, parent, distance, floor, members in graded:
-        # Each lake: a basin at its drawn extent, overflowing where the
-        # river leaves it.
-        lake_cells = [cell for cell in order if lakes[cell]]
-        for lake in _components(np.isin(np.arange(z.size), lake_cells), width, height):
-            lake_set = set(lake)
-            first = min(lake, key=lambda cell: distance[cell])
-            exit_cell = parent.get(first)
-            rim = {other for cell in lake for other in _neighbours(cell, width, height)
-                   if other not in lake_set and land_flat[other]}
-            ground_rim = [cell for cell in rim if cell not in members]
-            rim_low = min((z[cell] for cell in ground_rim), default=np.inf)
-            held = (levels or {}).get(int(min(lake)))
-            if exit_cell is not None:
-                level = min(z[exit_cell], rim_low - RIM_MARGIN_M)
-                level = max(level, floor[exit_cell])
-                if held is not None:
-                    # The level it was given before the erosion passes: its
-                    # outlet is a sill, and the notch they cut is filled.
-                    level = float(held)
-                z[exit_cell] = level
-                # On down from the exit, still falling.
-                cell, previous = parent.get(exit_cell), exit_cell
-                while cell is not None:
-                    z[cell] = min(z[cell], z[previous] - STEP_M)
-                    if land_flat[cell] and original[cell] > 0:
-                        z[cell] = max(z[cell], floor[cell])
-                    previous, cell = cell, parent.get(cell)
+            if below >= 0:
+                if number[below]:
+                    into = int(number[below])
+                    into_lake[into] = min(into_lake.get(into, np.inf), want)
+                else:
+                    lowest_above[below] = min(lowest_above.get(below, np.inf), want)
+            continue
+        if cell != members[lake][0]:
+            continue
+        # The whole lake is upstream of its first cell: its level, now.
+        rim = min((original[other] for other in rims[lake]), default=np.inf) - RIM_MARGIN_M
+        out = exits[lake]
+        held = (levels or {}).get(int(min(members[lake])))
+        if held is not None:
+            head = float(held)
+        else:
+            head = min(min(original[other] for other in members[lake]), rim,
+                       into_lake.get(lake, np.inf) - STEP_M)
+            if out >= 0 and original[out] < head:
+                # The ground falls away at the outlet: the lake is let down
+                # to it on relief the world made, and meets it half way on
+                # the author's.
+                head = min(rim, (head + original[out]) / 2 if heights_win else original[out])
+            head = max(head, FLOOR_M)
+        level[lake] = head
+        if out >= 0:
+            sill[out] = min(sill.get(out, np.inf), head)
+    if not heights_win:
+        z = _valleys(grid, z.reshape(height, width), land_flat.reshape(height, width),
+                     river.reshape(height, width)).ravel()
+    for lake, cells in members.items():
+        out, head = exits[lake], level[lake]
+        if out >= 0 and z[out] < head:
+            # Another river enters the outlet below the lake: down to it.
+            if levels is None:
+                head = z[out]
             else:
-                level = rim_low if np.isfinite(rim_low) else max(z[cell] for cell in lake)
-                if held is not None:
-                    level = float(held)
-            dammed = [cell for cell in ground_rim if z[cell] < level + RIM_MARGIN_M]
-            for cell in dammed:
-                z[cell] = level + RIM_MARGIN_M
-            # Deeper away from the shore.
-            depth = {}
-            shore = [cell for cell in lake
-                     if any(other not in lake_set for other in _neighbours(cell, width, height))]
-            ring = deque(shore)
-            for cell in shore:
-                depth[cell] = 1
-            while ring:
-                cell = ring.popleft()
-                for other in _neighbours(cell, width, height):
-                    if other in lake_set and other not in depth:
-                        depth[other] = depth[cell] + 1
-                        ring.append(other)
-            # Deep enough in the middle to count as a lake, not a pond
-            # (``lake_min_depth_m``), half that at the shore.
-            deepest = max(depth.values(), default=1)
-            for cell in lake:
-                ring_in = depth.get(cell, 1)
-                down = max(lake_depth_m * (.5 + .5 * ring_in / deepest), LAKE_DEPTH_M * ring_in)
-                z[cell] = min(z[cell], level - min(max(LAKE_MAX_DEPTH_M, lake_depth_m), down))
-            row, column = divmod(int(first), width)
-            report["lakes"].append({
-                "key": int(min(lake)), "cells": len(lake), "level_m": round(float(level), 1),
-                "outlet": None if exit_cell is None else {
-                    "lon": round(float(grid.lon2d_deg.ravel()[exit_cell]), 3),
-                    "lat": round(float(grid.lat2d_deg.ravel()[exit_cell]), 3)},
-                "rim_cells_raised": len(dammed)})
+                z[out] = head
+        dammed = [other for other in rims[lake] if z[other] < head + RIM_MARGIN_M]
+        for other in dammed:
+            z[other] = head + RIM_MARGIN_M
+        # Deeper away from the shore.
+        depth = {}
+        ring = deque(cell for cell in cells
+                     if any(number[other] != lake for other in _neighbours(cell, width, height)))
+        for cell in ring:
+            depth[cell] = 1
+        while ring:
+            cell = ring.popleft()
+            for other in _neighbours(cell, width, height):
+                if number[other] == lake and other not in depth:
+                    depth[other] = depth[cell] + 1
+                    ring.append(other)
+        # Deep enough in the middle to count as a lake, not a pond
+        # (``lake_min_depth_m``), half that at the shore.
+        deepest = max(depth.values(), default=1)
+        for cell in cells:
+            ring_in = depth.get(cell, 1)
+            to_floor = max(lake_depth_m * (.5 + .5 * ring_in / deepest), LAKE_DEPTH_M * ring_in)
+            z[cell] = min(original[cell], head - min(max(LAKE_MAX_DEPTH_M, lake_depth_m), to_floor))
+        pit = min(cells, key=lambda cell: (z[cell], cell))
+        report["lakes"].append({
+            "key": int(min(cells)), "cells": len(cells), "level_m": round(float(head), 2),
+            "lon": round(float(grid.lon2d_deg.ravel()[pit]), 4),
+            "lat": round(float(grid.lat2d_deg.ravel()[pit]), 4),
+            "outlet": None if out < 0 else {
+                "lon": round(float(grid.lon2d_deg.ravel()[out]), 3),
+                "lat": round(float(grid.lat2d_deg.ravel()[out]), 3)},
+            "rim_cells_raised": len(dammed)})
+    if levels is not None:
+        # The passes may have worn a river's bed below the lake it feeds.
+        surface = {lake: z[exits[lake]] if exits[lake] >= 0 else level[lake] for lake in members}
+        for cell in network.order:
+            below = int(down[cell])
+            if below >= 0 and not number[cell]:
+                base = surface[int(number[below])] if number[below] else z[below]
+                z[cell] = max(z[cell], base + STEP_M / 10)
     if basins and guide and guide.get("basins"):
         z, report["basins"] = _basin_divides(grid, z.reshape(height, width),
                                              land_flat.reshape(height, width),
-                                             network.reshape(height, width), guide)
+                                             (down != -2).reshape(height, width), guide)
         z = z.ravel()
     cut = np.maximum(original - z, 0.0)
     raised = np.maximum(z - original, 0.0)
     report.update(cells_changed=int(np.count_nonzero(z != original)),
-                  max_cut_m=round(float(cut.max()), 1),
+                  max_cut_m=round(float(cut[number == 0].max()), 1),
                   mean_cut_on_lines_m=round(float(cut[river].mean()), 1) if river.any() else 0.0,
                   max_raised_m=round(float(raised.max()), 1))
     return z.reshape(z0.shape), report
@@ -1530,58 +1768,81 @@ def _basin_divides(grid, z: np.ndarray, land: np.ndarray, network: np.ndarray,
     return out, {"basins": int(ids.max()), "cells_lifted": lifted, "lift_max_m": BASIN_LIFT_M}
 
 
-def drains_to(downstream: np.ndarray, targets: np.ndarray) -> np.ndarray:
-    """Cells whose water, followed down ``downstream`` (flat receivers, -1
-    at an end), reaches a ``targets`` cell."""
-    down = np.asarray(downstream, dtype=np.int64).ravel()
-    reach = np.asarray(targets, bool).ravel().copy()
-    pointer = down.copy()
-    for _ in range(40):
-        valid = pointer >= 0
-        if not valid.any():
-            break
-        reach[valid] |= reach[pointer[valid]]
-        nxt = np.full(pointer.size, -1, np.int64)
-        nxt[valid] = pointer[pointer[valid]]
-        pointer = nxt
-    return reach.reshape(np.shape(targets))
-
-
-def only_mine(hydrology, lines: Sequence[Mapping[str, Any]],
-              guide: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
-    """"Only my rivers": no generated channel where the water reaches the
-    author's rivers or lakes (or lies in a drawn basin that holds one), then
-    the channels traced again. Returns what was removed."""
-    g = hydrology.g
+def only_mine(hydrology, mine: np.ndarray, covered: Optional[np.ndarray] = None) -> Dict[str, Any]:
+    """"Only my rivers": no generated channel anywhere on the author's map,
+    then the channels traced again. ``mine`` is the cells of the author's
+    rivers; ``covered`` the ground their map covers (all of it, when it is
+    the whole world): land the world added round a smaller map is not the
+    author's, and keeps its own rivers. Water still runs where the rest used
+    to be drawn; only the channels go. Returns what was removed."""
     land = np.asarray(hydrology.land, bool)
-    mine = line_mask(lines, g.w, g.h) & land
-    lakes = lake_mask(guide, g.w, g.h) & land
-    reach = drains_to(hydrology.channel_downstream, mine | lakes)
-    ids = _basin_ids(guide, g.w, g.h)
-    for basin in np.unique(ids[(mine | lakes) & (ids > 0)]):
-        reach |= ids == basin
+    mine = np.asarray(mine, bool).reshape(land.shape) & land
+    reach = np.ones(land.shape, bool) if covered is None else np.asarray(covered, bool)
     before = np.asarray(hydrology.is_river, bool).copy()
     exclusion = np.asarray(getattr(hydrology, "channel_exclusion_mask",
                                    np.zeros(land.shape, bool)), bool).copy()
     hydrology.channel_exclusion_mask = exclusion | (reach & land & ~mine)
+    hydrology.draw_courses = True  # left undrawn in the trace this one replaces
     hydrology.trace_rivers()
     after = np.asarray(hydrology.is_river, bool)
-    return {"mode": "only-mine", "catchment_cells": int((reach & land).sum()),
+    return {"mode": "only-mine", "cells": int((reach & land).sum()),
             "generated_channel_cells_removed": int((before & ~after).sum())}
 
 
-def lakes_kept(hydrology, guide: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
-    """How much of each drawn lake holds standing water in the solved world."""
-    from .drawn_rivers import polygon_mask
-    g = hydrology.g
-    land = np.asarray(hydrology.land, bool)
-    lake = np.asarray(getattr(hydrology, "lake", np.zeros(land.shape, bool)), bool)
-    rows = []
-    for row in (guide or {}).get("lakes") or []:
-        drawn = polygon_mask(row.get("points") or [], g.w, g.h) & land
-        if drawn.any():
-            rows.append({"cells": int(drawn.sum()),
-                         "wet_share": round(float((drawn & lake).sum() / drawn.sum()), 3)})
-    drawn_cells = sum(row["cells"] for row in rows)
-    wet = sum(row["cells"] * row["wet_share"] for row in rows)
-    return {"lakes": rows, "wet_share": round(wet / drawn_cells, 3) if drawn_cells else None}
+def lakes_kept(hydrology, network) -> Dict[str, Any]:
+    """How much of each lake the grid holds has standing water in the solved
+    world, and what became of every lake drawn."""
+    lake = np.asarray(getattr(hydrology, "lake", np.zeros(network.lake.size, bool)), bool).ravel()
+    number = network.lake
+    cells = np.bincount(number, minlength=int(number.max()) + 1)[1:]
+    wet = np.bincount(number, weights=lake, minlength=int(number.max()) + 1)[1:]
+    status: Dict[str, int] = {}
+    for row in network.lakes:
+        status[row["status"]] = status.get(row["status"], 0) + 1
+    return {"lakes": [{"cells": int(size), "wet_share": round(float(share / size), 3)}
+                      for size, share in zip(cells, wet)],
+            "wet_share": round(float(wet.sum() / cells.sum()), 3) if cells.sum() else None,
+            "drawn": len(network.lakes), "status": status}
+
+
+#: The section :func:`ground_section` adds to an imported world's report.
+GROUND_HEADING = "## Your rivers and lakes on the ground"
+
+
+def ground_section(world_dir: str) -> str:
+    """What the build made of the author's rivers and lakes, for the world's
+    import report: how many it holds, where one had to be cut or end short,
+    and which lakes the grid could not hold ('' without any)."""
+    import os
+    from .manifest import read_json
+    record = (read_json(os.path.join(world_dir, "terrain_import.json"), None) or {})
+    ground = record.get("author_river_ground") if isinstance(record, Mapping) else None
+    if not isinstance(ground, Mapping):
+        return ""
+    lines = [GROUND_HEADING, ""]
+    drawn = record.get("drawn_rivers") or {}
+    if drawn.get("count"):
+        lines.append(f"- **Rivers.** {drawn.get('followed_count', 0):,} of {drawn['count']:,} run where you "
+                     f"drew them; {float(drawn.get('followed_share') or 0):.0%} of their length is on the map.")
+    if ground.get("max_cut_m"):
+        lines.append(f"- **Cuts.** The ground under them was cut by {ground.get('mean_cut_on_lines_m', 0):,.0f} m "
+                     f"on average, {ground['max_cut_m']:,.0f} m at the deepest cell, so their water runs downhill.")
+    short = int(ground.get("ended_short") or 0)
+    if short:
+        lines.append(f"- **Rivers that climb.** {short:,} stretch{'' if short == 1 else 'es'} would have to be "
+                     f"cut more than {CLIMB_M:,.0f} m below the ground around them to reach the sea. Your heights "
+                     "were kept instead: each is drawn where you drew it, and its water ends at its lowest "
+                     "point before the rise.")
+    kept = ground.get("lakes_kept") or {}
+    status = kept.get("status") or {}
+    if kept.get("drawn"):
+        held = status.get("held", 0) + status.get("shared", 0)
+        text = f"- **Lakes.** {held:,} of {kept['drawn']:,} have a place on this map"
+        dry = sum(1 for row in kept.get("lakes") or [] if not row.get("wet_share"))
+        text += f"; {dry:,} of them hold no water" if dry else ""
+        for key, why in (("small", "smaller than half a cell"),
+                         ("shore", "nowhere but on the shore, where a cell cannot hold a lake above the sea")):
+            if status.get(key):
+                text += f"; {status[key]:,} left out, {why}"
+        lines.append(text + "." + (" A finer detail keeps more of them." if len(status) > 1 else ""))
+    return "\n".join(lines + [""]) if len(lines) > 2 else ""

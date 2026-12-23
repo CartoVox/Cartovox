@@ -2119,7 +2119,13 @@ def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool
     if window is None:
         # A region world's home region is its build: the Library's figure.
         from .region_worlds import record_home_build
-        record_home_build(world_dir, rid, level, time.perf_counter() - started)
+        if record_home_build(world_dir, rid, level, time.perf_counter() - started):
+            # Its card too: the planet had none while its region was looked for.
+            from .world_collection import issue_missing
+            try:
+                issue_missing(world_dir)
+            except (OSError, ValueError, RuntimeError) as exc:
+                handle.log(f"[collection] Card will be made at the next change: {exc}")
     outputs = {"region": rid, "level": level, "status": record["status"],
                "steps": len(record["steps"]), "measured": record.get("measured")}
     warnings = list((record.get("validation") or {}).get("warnings") or [])

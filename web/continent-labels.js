@@ -85,6 +85,14 @@
     });
   }
 
+  /* The advances of a straight name whose face is wider than the estimate:
+     `measured` is the width it is really drawn at (px), when that is known.
+     Without the room, its letters were pushed over one another. */
+  function roomFor(advances, measured) {
+    const width = advances.reduce((sum, value) => sum + value, 0);
+    return width > 0 && measured > width ? advances.map(value => value * measured / width) : advances;
+  }
+
   /* The label zoom a screen scale shows (`scale`: screen px per frame
      cell; `base`: px per cell at zoom 0, the whole frame in one tile). */
   function labelZoom(scale, base) {
@@ -132,7 +140,11 @@
     const first = advances[0] / 2;
     const last = advances[advances.length - 1] / 2;
     const span = width - first - last;
-    let at = total / 2 - span / 2 + shift;
+    // Moved no further than the line goes: letters past its end were piled
+    // on one point there, or not drawn at all ("anatanbo Long Wate").
+    const spare = Math.max(0, total - span) / 2;
+    const moved = extend ? shift : Math.max(-spare, Math.min(spare, shift));
+    let at = total / 2 - span / 2 + moved;
     const out = [];
     let segment = 1;
     for (let i = 0; i < advances.length; i += 1) {
@@ -196,12 +208,19 @@
     const size = Number(style.size_px || 10) * shrink * nameScale;
     const height = size * 1.25;
     const chars = Array.from(String(label.text || ''));
-    const advances = textAdvances(label.text, size, Number(style.tracking_em || 0));
+    // A curved name keeps to the line it was given; a straight one takes the
+    // width its own face needs, where the caller can measure it.
+    const straight = !(Array.isArray(label.glyphs) && label.glyphs.length);
+    const advancesOf = text => {
+      const estimated = textAdvances(text, size, Number(style.tracking_em || 0));
+      return straight && view.measure ? roomFor(estimated, view.measure(label, text, size)) : estimated;
+    };
+    const advances = advancesOf(label.text);
     const width = advances.reduce((sum, value) => sum + value, 0);
     // `anchor`: the point on the ground the name keeps its pixels about
     // (its mark's or its place's); a curved name's is its middle.
     const out = { id: label.id, label, size, ppc, boxes: [], glyphs: [], mark: null, anchor: null };
-    if (Array.isArray(label.glyphs) && label.glyphs.length) {
+    if (!straight) {
       const points = label.glyphs.map(g => view.toScreen(g[1] * frame.width, g[2] * frame.height));
       // The projection can draw a name's line shorter than the letters set
       // on it (towards a pole or the outline's edge): they crowded on one
@@ -239,7 +258,7 @@
       if (lines) {
         // A long place name on two lines beside its mark, ranged to it
         // (world/continent_labels.line_boxes).
-        const rows = lines.map(line => textAdvances(line, size, Number(style.tracking_em || 0)));
+        const rows = lines.map(advancesOf);
         const widths = rows.map(row => row.reduce((sum, value) => sum + value, 0));
         box = textBox(ax + label.offset_px[0] * shrink, ay + label.offset_px[1] * shrink,
           Math.max(...widths), height * lines.length, align);

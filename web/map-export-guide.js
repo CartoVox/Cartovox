@@ -56,12 +56,12 @@
       const estimate = add(body, 'p');
       let sheet;
       function plan() {
-        const [w, h] = {a4:[297,210], a3:[420,297], letter:[279,216]}[paper.value];
+        const [w, h] = {a4:[297,210], a3:[420,297], letter:[279.4,215.9]}[paper.value];
         const [width,height] = orientation.value === 'portrait' ? [h,w] : [w,h];
         const px = mm => Math.round(mm / 25.4 * dpi.value);
         sheet = {width, height, pixels:px(w)};
         estimate.textContent = t('{width} × {height} mm · {x} × {y} px · about {size} before compression',
-          {width,height,x:px(width),y:px(height),size:formatBytes(px(w)*px(h)*3)});
+          {width:Math.round(width),height:Math.round(height),x:px(width),y:px(height),size:formatBytes(px(w)*px(h)*3)});
       }
       fields.onchange = plan;
       plan();

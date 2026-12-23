@@ -1064,6 +1064,8 @@
               // A drawing's painted cover counts like a colour map's classes
               // when the interview decides which questions to ask.
               drawn: Boolean(upload.drawn),
+              ...(upload.drawn?.rivers?.length && upload.drawn.rivers_mode !== 'generated'
+                ? { drawn_rivers: upload.drawn.rivers } : {}),
               ...(cleanup.shape ? { shape: cleanup.shape } : {}),
               complete_world: cleanup.extent_chosen ? cleanup.complete_world : null,
               completion_fill: cleanup.completion_fill,
@@ -1581,8 +1583,8 @@
             <li><strong data-i18n="Rivers:">Rivers:</strong> ${escapeHtml(t('lines in one colour, found by themselves (a watery blue first, or black lines on a light picture) or picked by you. Thick strokes are thinned to their middles; an end that stops just short of another river, a lake or the coast is joined to it.'))}</li>
             <li><strong data-i18n="Lakes:">Lakes:</strong> ${escapeHtml(t('areas filled in a second colour, or the river colour drawn wide. Each becomes a lake at the size you drew it, overflowing down the river that leaves it.'))}</li>
             <li><strong data-i18n="Drainage basins:">Drainage basins:</strong> ${escapeHtml(t('outlines in a third colour, if you have them. The ground rises toward them, so the divides between your rivers lie where you drew them.'))}</li>
-            <li><strong data-i18n="The ground follows your rivers:">The ground follows your rivers:</strong> ${escapeHtml(t('each river runs toward the coast it reaches, and the ground under it is cut so the water never has to climb; the land beside it opens into a valley. Your coastline does not move.'))}</li>
-            <li><strong data-i18n="Whose rivers:">Whose rivers:</strong> ${escapeHtml(t('with Only my rivers, no generated river is drawn where the water reaches yours; elsewhere CartoVox still adds its own. Mine plus generated tributaries lets generated streams join your rivers.'))}</li>
+            <li><strong data-i18n="The ground follows your rivers:">The ground follows your rivers:</strong> ${escapeHtml(t('each river runs to the coast it climbs least to reach, and the ground under it is cut so the water need not climb. On a heightmap your heights win: nothing beside a river is touched, and a river that would need a cut through a ridge ends before it. Your coastline does not move.'))}</li>
+            <li><strong data-i18n="Whose rivers:">Whose rivers:</strong> ${escapeHtml(t('with Only my rivers, no other river is drawn on your map. Mine plus generated tributaries lets generated streams join your rivers.'))}</li>
             <li>${escapeHtml(t('A river network that reaches neither the coast nor a lake is ringed in red: its water runs to its lowest end and on by the ground.'))}</li>
           </ul>`;
         }
@@ -1593,6 +1595,42 @@
           <li>${escapeHtml(t('2 to 16 connected plates, each at least 1% of the sheet. The left and right edges join, as on a globe.'))}</li>
           <li>${escapeHtml(t('Geometry guides the generated relief. Speed, direction and boundary types remain simulated, and a heightmap keeps priority over generated relief.'))}</li>
         </ul>`;
+      }
+
+      /* What each detail's grid can hold of the drawn rivers and lakes
+         (world/author_drainage.py grid_fit), so none is lost unsaid. */
+      function riverFit(read) {
+        const names = { sketch: 'Sketch', quick: 'Quick', full: 'Full' };
+        const whole = row => row.rivers_apart === row.rivers && row.lakes_held === row.lakes;
+        const all = read.fit[0] || {};
+        // A region's own map is finer than any drawing read (region_drawing.py).
+        const region = Boolean(cleanup.region_world);
+        const lines = region ? `<li data-river-fit="region">${escapeHtml(t(
+          'Your map is a region: its own map is fine enough to hold all {rivers} rivers and {lakes} lakes.',
+          { rivers: all.rivers || 0, lakes: all.lakes || 0 }))}</li>` : read.fit.map(row => `<li data-river-fit="${row.detail}">${escapeHtml(t(
+          '{detail} detail: {rivers} of {allRivers} rivers and {lakes} of {allLakes} lakes keep a place of their own.',
+          { detail: t(names[row.detail]), rivers: row.rivers_apart, allRivers: row.rivers,
+            lakes: row.lakes_held, allLakes: row.lakes }))}</li>`).join('');
+        const left = (read.left_out?.rivers || 0) + (read.left_out?.lakes || 0);
+        return `</p><ul class="import-guide-notes" data-river-fits>${lines}${left ? `<li>${escapeHtml(t(
+          '{count} more marks than CartoVox can hold were left out. No drawing has that many: check the colour tolerance.', { count: left }))}</li>` : ''}</ul><p>${
+          region || read.fit.every(whole) ? '' : escapeHtml(t('The rest are finer than one cell of the world map: a river that close to a longer one runs along it, and a lake under half a cell is left out. A finer detail keeps more of them.'))}`;
+      }
+
+      /* The same count for rivers brought any other way: in a map file, on
+         the drawing canvas, or read off the picture and kept. */
+      function renderRiverFit(fit) {
+        if (!fit?.length) return '';
+        const whole = fit.every(row => row.rivers_apart === row.rivers);
+        const region = Boolean(cleanup.region_world);
+        const lines = region ? `<li data-river-fit="region">${escapeHtml(t(
+          'Your map is a region: its own map is fine enough to hold all {rivers} rivers.',
+          { rivers: count(fit[0].rivers) }))}</li>` : fit.map(row => `<li data-river-fit="${row.detail}">${escapeHtml(t(
+          '{detail} detail: {rivers} of {allRivers} rivers keep a course of their own.',
+          { detail: t({ sketch: 'Sketch', quick: 'Quick', full: 'Full' }[row.detail]),
+            rivers: count(row.rivers_apart), allRivers: count(row.rivers) }))}</li>`).join('');
+        return `<ul class="import-guide-notes" data-river-fits="map">${lines}</ul>${region || whole ? ''
+          : `<p class="side-note" data-keep-note>${escapeHtml(t('The rest are finer than one cell of the world map: a river that close to a longer one runs along it. A finer detail keeps more of them.'))}</p>`}`;
       }
 
       function guideStatus(kind, chosen, read, error) {
@@ -1623,7 +1661,7 @@
         } else if (kind === 'biome') {
           detail = escapeHtml(read.summary || t('Classes read.'));
         } else if (kind === 'rivers' || kind === 'mountains') {
-          detail = escapeHtml(read.summary || '');
+          detail = escapeHtml(read.summary || '') + (read.fit ? riverFit(read) : '');
         } else {
           const plates = { count: read.plate_count || 0 };
           detail = escapeHtml(`${{
@@ -1832,7 +1870,7 @@
                   <option value="only-mine" ${mode === 'only-mine' ? 'selected' : ''} data-i18n="Only my rivers">Only my rivers</option>
                   <option value="with-tributaries" ${mode === 'with-tributaries' ? 'selected' : ''} data-i18n="Mine plus generated tributaries">Mine plus generated tributaries</option>
                 </select></label>
-              <p class="side-note" data-keep-note data-i18n="Where no water reaches your rivers, CartoVox adds its own either way.">Where no water reaches your rivers, CartoVox adds its own either way.</p>
+              <p class="side-note" data-keep-note data-i18n="Only my rivers draws no other river on your map, and no other lake if you drew any. Land CartoVox adds around a smaller map keeps its own.">Only my rivers draws no other river on your map, and no other lake if you drew any. Land CartoVox adds around a smaller map keeps its own.</p>
             </fieldset>
           </section>`;
       }
@@ -2446,6 +2484,7 @@
                preview counts them); reading the picture for blue lines said
                "No rivers were found" beside "1 hand-drawn river". */
             upload?.drawn ? '' : renderMapRivers(data.map_rivers)}
+          ${renderRiverFit(data.river_fit)}
           <p class="workshop-boundary" data-import-boundary><strong data-i18n="Kept:">Kept:</strong> ${escapeHtml(t('the coastline shown above{heights}{cover}.', {
             heights: data.guides?.layers?.height ? t(', the heights from your heightmap guide')
               : guidedHeights(data) ? t(' and the shape of your heights')

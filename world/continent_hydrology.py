@@ -479,7 +479,8 @@ def world_gains(crop: WorldCrop, names: Sequence[str]) -> Dict[str, np.ndarray]:
 # Lakes
 # ---------------------------------------------------------------------------
 
-def world_lakes(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.ndarray):
+def world_lakes(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.ndarray,
+                may: Optional[np.ndarray] = None):
     """The world's lakes on the fine ground, each at its own level.
 
     A lake keeps the world's level and its area follows the fine ground:
@@ -498,6 +499,8 @@ def world_lakes(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.nda
     the fine relief cut its rim lower than the world's ground stood
     (docs/scientific-evidence/disc-worlds-2026-11-05). Where two lakes
     reach the same ground, the higher holds it (one lake, one level).
+    ``may`` (None: anywhere) is where a lake may stand: a Real Earth
+    region's surveyed lakes (world/earth_region_ground.py).
     Returns the mask, each cell's level and lake id."""
     import cv2
     from .disc_shape import plane_xy, round_bodies, round_share
@@ -515,6 +518,8 @@ def world_lakes(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.nda
     basin = _lake_basins(crop, ids)
     basin = None if basin is None else basin[row, col]
     open_ground = land & window.reached
+    if may is not None:
+        open_ground = open_ground & may
     seeds = open_ground & (here_id >= 0) & (z < here_level)
     # A disc's small lakes near its hub (disc_shape.round_hub_water): each
     # held to the round bowl its ground was given, filling from its middle.
@@ -1113,12 +1118,15 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
                deltas: Sequence[Mapping[str, float]], weights: Sequence[float],
                samples: Mapping[str, Mapping[str, Any]],
                timings: Optional[Dict[str, float]] = None,
-               kept: Optional[np.ndarray] = None) -> Dict[str, np.ndarray]:
+               kept: Optional[np.ndarray] = None,
+               earth: Optional[Mapping[str, Any]] = None) -> Dict[str, np.ndarray]:
     """The water of one tile's window on the stored ground (:func:`assemble`).
     Pure: reads ``crop`` and ``ground``, returns arrays. ``kept`` (None, or a
     mask) is the bowls and rims of the stamped lakes laid on the tile
     (world/craters.py ``kept_on``): their lakes are held by
-    :func:`hollow_lakes`, and no channel is cut into them."""
+    :func:`hollow_lakes`, and no channel is cut into them. ``earth`` (None
+    off Real Earth) holds its lakes to their surveyed shores
+    (world/earth_region_ground.py ``lake_ground``)."""
     import time
     from . import downscale as ds
     from .allocator import release_freed_blocks
@@ -1162,7 +1170,11 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     footprint = fields.get("sealed_runoff_mask")
     paved = (np.zeros_like(land) if footprint is None else
              np.asarray(footprint, dtype=bool)[row, col] & land)
-    lake_w, lake_level, lake_ids = world_lakes(window, crop, z, land & ~paved)
+    may = None
+    if earth:
+        from .earth_region_ground import lake_ground
+        z, may = lake_ground(z, land, window, crop, earth, sea_level)
+    lake_w, lake_level, lake_ids = world_lakes(window, crop, z, land & ~paved, may)
     flowing = land & ~lake_w
     lap("world_lakes")
 

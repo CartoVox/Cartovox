@@ -12,8 +12,10 @@ from contextvars import ContextVar, copy_context
 from dataclasses import dataclass, field
 from graphlib import TopologicalSorter
 from functools import lru_cache
+import json
 import logging
 import os
+import pickle
 from pathlib import Path
 import threading
 from typing import Callable
@@ -95,6 +97,8 @@ def _check_inputs(root):
         inputs = {k: v for k, v in summary.items() if k not in illustrations}
         files = {p.name: stat_stamp(p) for p in root.iterdir()
                  if p.suffix in ('.json', '.npz', '.geojson')
+                 # A writer's file before it has its name is not one yet.
+                 and not p.name.startswith('.tmp-')
                  # The writer heartbeat rotates every 30 seconds,
                  # even when no publication evidence has changed.
                  and p.name not in (FILENAME, lease, 'world.json', 'world_summary.json')}
@@ -105,16 +109,148 @@ def _check_inputs(root):
         return None
 
 
+def packed_story(lore, stats):
+    """The lore, and the summary less it, as they stand: packed once for
+    the readers that price the markets and draw the arms."""
+    return pickle.dumps((lore, {name: row for name, row in stats.items() if name != 'lore'}),
+                        protocol=pickle.HIGHEST_PROTOCOL)
+
+
+def draw_art(root, story, plan):
+    """The arms, flags and city plans, as the summary records them: what a
+    local rebuild's reader draws while the markets are priced. ``story`` is
+    :func:`packed_story`, not saved yet, and read here as the saved files
+    will give it back."""
+    from . import flags, heraldry
+    from .manifest import _json_text
+    lore, stats = json.loads(_json_text(list(pickle.loads(story)), True))
+    drawn = {'arms': heraldry.summary_rows(heraldry.write(root, lore=lore, summary=stats, seed=int(plan['seed']))),
+             'flags': flags.write(root, lore)}
+    if plan['cities']:
+        drawn['city_plans'] = _city_plans(root, lore, stats, plan)
+    return drawn
+
+
+def draw_pages(root):
+    """The Compendium and the handbooks, from the saved summary."""
+    from .codex import build_codex_vault
+    from .handbook import build_handbooks
+    from .manifest import load_json
+    stats = load_json(os.path.join(root, 'world_summary.json'))
+    # The vault annotates field status in place, and the handbooks read the
+    # saved lore, so they are written first.
+    build_handbooks(root, stats['lore'], dict(stats))
+    build_codex_vault(root, stats['lore'], dict(stats))
+
+
+def _city_plans(root, lore, stats, plan, stop=None):
+    from . import city_plans
+    inputs = dict(names=stats['names'], cradles=stats.get('cradles', []),
+                  secondary=stats.get('secondary_centres', []), towns=stats.get('towns', []),
+                  realms=lore.get('realms', []))
+    fields = city_plans.saved_city_fields(root, rivers=False)
+    sites = city_plans.city_sites(**inputs, realm_grid=fields['realm'])
+    # Use the town planner's own window and tributary halo instead
+    # of reconstructing every river on the planet for a few seats.
+    if sites:
+        near = [(site['row'], site['col']) for site in sites]
+        fields['river_reaches'] = city_plans.saved_drawn_rivers(root, fields, near=near)
+    return city_plans.build_city_plans(root, **inputs, fields=fields, sites=sites,
+                                       seed=int(plan['story_seed']), stop=stop)
+
+
+class Library:
+    """A local rebuild's library, drawn in its readers beside the build.
+
+    Every file goes where the background publication would write it, after
+    the commit point and before the map opens, so a build that then fails
+    is put back with them (``Readers.close`` waits for the drawing first).
+    A piece a reader could not draw is left to the background publication,
+    which writes the whole library again after a restart in any case.
+    """
+
+    def __init__(self, root, readers, plan, story):
+        self.root, self.readers = root, readers
+        self.art = readers.submit('pictures', 'publication_work', 'draw_art', root, story, plan)
+        self.pages = None
+
+    def fold(self, stats):
+        """The drawn rows and the presentation in ``stats``, before it is
+        saved, as the background publication's summary product adds them.
+        False when the art was not drawn."""
+        from .lore_status import ensure_lore_field_status
+        from .political_presentation import resolve_political_presentation
+        try:
+            drawn = self.art.result() if self.art is not None else None
+        except Exception:  # noqa: BLE001 - the background publication draws it, or reports why not
+            _log.info('The arms and city plans were left to the background', exc_info=True)
+            drawn = None
+        if drawn is None:
+            self.art = None
+            return False
+        stats.update(drawn)
+        resolve_political_presentation(self.root, ensure_lore_field_status(stats['lore']), stats)
+        return True
+
+    def bind(self):
+        """Draw the pages, once the summary and the lore are saved."""
+        if self.art is not None:
+            self.pages = self.readers.submit('pictures', 'publication_work', 'draw_pages', self.root)
+
+    def wait_for_pages(self):
+        """Whether the pages are written. An error in drawing them is left
+        to the background publication, which reports its own."""
+        try:
+            return self.pages is not None and (self.pages.result(), True)[1]
+        except Exception:  # noqa: BLE001
+            _log.info('The Compendium was left to the background', exc_info=True)
+            return False
+
+
 @dataclass
 class LocalChecks:
     """Never serialized. A restart or a different world always checks afresh."""
     inputs: tuple | None
     report: dict
+    #: The library this build drew before its map opened, or None.
+    library: Library | None = None
 
     @classmethod
     def run(cls, root):
         from .scientific_validation import publication_checks
         return cls(_check_inputs(root), publication_checks(root))
+
+    @classmethod
+    def begin(cls, root, readers, ground):
+        """Start the same checks in ``readers``; the call finishes them here.
+
+        ``ground`` is the ground's half, read earlier. The markets are
+        priced again on the lane that priced them, where the deposits and
+        species they stand on have just been read.
+        """
+        from .population import held_references
+        from .publication_readers import result_or
+        from .scientific_validation import publication_story_check, publication_story_checks
+        lanes = {'economy': 'goods', 'coupling': 'ground', 'routes': 'ground', 'metrics': 'ground',
+                 'lore': 'ground', 'military': 'pictures'}
+        held = dict.fromkeys(lanes, ())
+        held['military'] = (held_references(),)
+        jobs = {name: readers.submit(lanes[name], 'scientific_validation', 'publication_story_check',
+                                     root, name, *more) for name, more in held.items()}
+        # Every file they read is final, and the build holds the folder.
+        inputs = _check_inputs(root)
+
+        def finish():
+            rows = {name: lambda name=name: result_or(
+                        jobs[name], lambda: publication_story_check(root, name, *held[name]))
+                    for name in jobs}
+            early = result_or(ground, lambda: None)
+            report = publication_story_checks(root, early, rows)
+            # The deposits stay with the lane that placed them, so it keeps
+            # them beside the finished world, as deposits.keep does here.
+            readers.submit('goods', 'deposits', 'keep', root)
+            return cls(inputs, report)
+        return finish
 
     def reusable(self, root):
         return self.inputs is not None and self.inputs == _check_inputs(root)
@@ -435,7 +571,7 @@ def _publish(root, run, checkpoint, cleanup=None, *, reporter=None):
 
 
 def _products(root, plan, checkpoint, cancelled, completed, *, checked=None):
-    from . import city_plans, flags, heraldry, provinces
+    from . import flags, heraldry, provinces
     from .codex import _write_lore, build_codex_vault
     from .lore_status import ensure_lore_field_status
     from .political_presentation import resolve_political_presentation
@@ -453,6 +589,10 @@ def _products(root, plan, checkpoint, cancelled, completed, *, checked=None):
     seed = int(plan['seed'])
     updates = {}
     reports = []
+    # Drawn and folded into the saved summary before the map opened.
+    library = checked.library if checked else None
+    drawn = library is not None and library.art is not None
+    bound, pages_lock = [], threading.Lock()
 
     def goods():
         # A local solve has already priced and validated these markets.
@@ -467,25 +607,18 @@ def _products(root, plan, checkpoint, cancelled, completed, *, checked=None):
         updates['lore'] = fresh
 
     def arms():
+        if drawn:
+            return
         updates['arms'] = heraldry.summary_rows(heraldry.write(root, lore=lore, summary=stats, seed=seed))
         updates['flags'] = flags.write(root, lore)
 
     def cities():
-        if plan['cities']:
-            inputs = dict(names=names, cradles=stats.get('cradles', []),
-                          secondary=stats.get('secondary_centres', []), towns=stats.get('towns', []),
-                          realms=lore.get('realms', []))
-            fields = city_plans.saved_city_fields(root, rivers=False)
-            sites = city_plans.city_sites(**inputs, realm_grid=fields['realm'])
-            # Use the town planner's own window and tributary halo instead
-            # of reconstructing every river on the planet for a few seats.
-            if sites:
-                near = [(site['row'], site['col']) for site in sites]
-                fields['river_reaches'] = city_plans.saved_drawn_rivers(root, fields, near=near)
-            updates['city_plans'] = city_plans.build_city_plans(
-                root, **inputs, fields=fields, sites=sites, seed=int(plan['story_seed']), stop=cancelled)
+        if plan['cities'] and not drawn:
+            updates['city_plans'] = _city_plans(root, lore, stats, plan, stop=cancelled)
 
     def summary():
+        if drawn:
+            return
         stats.update(updates)
         # Resolve compatibility before either writer changes the old
         # files it is based on. These two inputs are also what checks read.
@@ -497,11 +630,21 @@ def _products(root, plan, checkpoint, cancelled, completed, *, checked=None):
     def vault():
         # The vault annotates field status in place. The handbook should
         # see the saved snapshot throughout its run.
+        if pages_bound():
+            return
         import copy
         snapshot = dict(stats, lore=copy.deepcopy(stats['lore']))
         build_codex_vault(root, snapshot['lore'], snapshot)
 
+    def pages_bound():
+        with pages_lock:
+            if not bound:
+                bound.append(drawn and library.wait_for_pages())
+            return bound[0]
+
     def books():
+        if pages_bound():
+            return
         build_handbooks(root, stats['lore'], dict(stats))
 
     def checks():

@@ -244,49 +244,97 @@ def atomic_savez_compressed(path: str, *, wait_for_readers: bool = False, **arra
     written to a temporary file beside the target and renamed over it only
     once every member is on disk.
     """
-    import numpy as np
+    staged = StagedArchive(path, arrays)
+    staged.publish(wait_for_readers=wait_for_readers)
 
-    if any(callable(value) for value in arrays.values()):
-        arrays = _MadeWhenRead(arrays)
-    # New generation archives explicitly declare their complete field contract.
-    # Validate before creating a temporary file or touching the previous save.
-    # Other small NPZ files and unversioned legacy fixtures retain their format.
-    if os.path.basename(path) == "world_data.npz" and "archive_schema_version" in arrays:
-        from .scientific_validation import require_valid_generated_archive
-        require_valid_generated_archive(arrays)
 
-    parent = os.path.dirname(os.path.abspath(path))
-    os.makedirs(parent, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".npz", dir=parent)
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            savez_compressed(handle, arrays)
-            handle.flush()
-            os.fsync(handle.fileno())
-        if files_equal(tmp, path):
-            os.unlink(tmp)
-        elif wait_for_readers and WINDOWS:
-            # A background rebuild swaps only after live HTTP readers have
-            # released their handles, including file downloads in progress.
-            from .folder_access import moving
-            with moving(parent):
+STAGED_PREFIX = ".tmp-staged-"
+
+
+def clear_staged(world_dir: str) -> None:
+    """Take away the archives a build that was killed had staged there."""
+    for name in os.listdir(world_dir):
+        if name.startswith(STAGED_PREFIX):
+            try:
+                os.unlink(os.path.join(world_dir, name))
+            except OSError:
+                pass
+
+
+class StagedArchive:
+    """An archive written whole beside its target, not yet in its place.
+
+    A local rebuild compresses its archive while it is still naming the
+    world (world/override.py), and puts it in place at the commit point;
+    everything else does both at once (:func:`atomic_savez_compressed`).
+    ``checked=False`` leaves a generated world's validation to its caller,
+    which must have it before the world is said to be finished.
+    """
+
+    def __init__(self, path: str, arrays: Dict[str, Any], *, checked: bool = True):
+        if any(callable(value) for value in arrays.values()):
+            arrays = _MadeWhenRead(arrays)
+        self.path = path
+        self._tmp = None
+        self.index = None
+        world_data = os.path.basename(path) == "world_data.npz"
+        # New generation archives explicitly declare their complete field contract.
+        # Validate before creating a temporary file or touching the previous save.
+        # Other small NPZ files and unversioned legacy fixtures retain their format.
+        if checked and world_data and "archive_schema_version" in arrays:
+            from .scientific_validation import require_valid_generated_archive
+            require_valid_generated_archive(arrays)
+
+        parent = os.path.dirname(os.path.abspath(path))
+        os.makedirs(parent, exist_ok=True)
+        fd, self._tmp = tempfile.mkstemp(prefix=".tmp-" if checked else STAGED_PREFIX,
+                                         suffix=".npz", dir=parent)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                savez_compressed(handle, arrays)
+                handle.flush()
+                os.fsync(handle.fileno())
+        except BaseException:
+            self.discard()
+            raise
+        if world_data:
+            # The build's checkpoints index this archive; they take the index
+            # from the arrays in hand rather than inflating the file again.
+            from .stage_checkpoint import archive_index
+            try:
+                self.index = archive_index(arrays)
+            except (MemoryError, ValueError, TypeError):
+                pass
+
+    def publish(self, *, wait_for_readers: bool = False) -> None:
+        tmp, path = self._tmp, self.path
+        try:
+            if files_equal(tmp, path):
+                os.unlink(tmp)
+            elif wait_for_readers and WINDOWS:
+                # A background rebuild swaps only after live HTTP readers have
+                # released their handles, including file downloads in progress.
+                from .folder_access import moving
+                with moving(os.path.dirname(os.path.abspath(path))):
+                    replace_file(tmp, path)
+            else:
                 replace_file(tmp, path)
-        else:
-            replace_file(tmp, path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
-    if os.path.basename(path) == "world_data.npz":
-        # The build's checkpoints index this archive; they take the index
-        # from the arrays in hand rather than inflating the file again.
-        from .stage_checkpoint import remember_archive
-        try:
-            remember_archive(path, arrays)
-        except (MemoryError, ValueError, TypeError):
-            pass
+        except BaseException:
+            self.discard()
+            raise
+        self._tmp = None
+        if self.index is not None:
+            from .stage_checkpoint import remember_index
+            remember_index(path, self.index)
+
+    def discard(self) -> None:
+        """Take away what was never put in place."""
+        tmp, self._tmp = self._tmp, None
+        if tmp is not None:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
 
 
 #: Members compressed at once beside the one being written (``write_deflated``),
@@ -499,6 +547,10 @@ def write_json(handle, data: Any, *, compact: bool = False) -> None:
         dump_json(handle, json_safe(data), **options)
 
 
+class _Differs(Exception):
+    """The document differs: nothing after this point need be encoded."""
+
+
 class _SnapshotComparison:
     """Compare the manifest encoder's output to an existing snapshot in order."""
 
@@ -510,6 +562,8 @@ class _SnapshotComparison:
         if self.matches:
             piece = text.replace("\n", os.linesep).encode("utf-8")
             self.matches = self.saved.read(len(piece)) == piece
+            if not self.matches:
+                raise _Differs
 
     def tell(self):
         return self.saved.tell()
@@ -541,7 +595,7 @@ def _matches_json(path: str, data: Any, compact: bool) -> bool:
                     and before.st_size == opened.st_size == after.st_size
                     and before.st_mtime_ns == opened.st_mtime_ns == after.st_mtime_ns
                     and before.st_ctime_ns == opened.st_ctime_ns == after.st_ctime_ns)
-    except OSError:
+    except (OSError, _Differs):
         return False
 
 

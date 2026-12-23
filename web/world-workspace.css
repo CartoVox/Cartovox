@@ -68,6 +68,9 @@
 
 body.world-workspace-ready {
   --world-task-rail-height: 40px;
+  /* Where everything under the task rail starts, however many rows the rail
+     has wrapped to (--world-rail-measured, world-workspace.js). Anything
+     placed at the top of the map uses this and adds nothing of its own. */
   --world-drawer-top: calc(var(--world-workspace-top) + var(--world-rail-measured, var(--world-task-rail-height)) + 8px);
   --world-workbench-width: clamp(20.625rem, 28vw, 24.375rem);
   --world-workspace-inset: 8px;
@@ -1525,16 +1528,16 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 :where(body.world-workspace-ready) #tab-studio #map-viewport
   #map-dock-readout > #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls)) {
   display: flex;
-  flex-direction: row;
+  flex-flow: row wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-3);
   width: 100%;
   min-width: 0;
-  height: 28px;
+  /* One line; a map that also keys its roads and towns wraps to a second. */
+  height: auto;
   min-height: 28px;
-  max-height: 28px;
-  padding: 0 var(--space-2);
-  overflow: hidden;
+  padding: var(--space-1) var(--space-2);
+  overflow: hidden auto;
 }
 
 :where(body.world-workspace-ready) #tab-studio #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls))
@@ -2952,7 +2955,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   position: absolute;
   display: flex;
   flex-direction: column;
-  inset-block-start: 56px;
+  inset-block-start: var(--world-drawer-top, 56px);
   inset-inline: 0;
   z-index: 18;
   pointer-events: none;
@@ -2980,9 +2983,6 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   min-block-size: 32px;
   cursor: pointer;
   padding: 6px var(--space-3) 6px max(var(--space-5), 22px);
-}
-@media (max-width: 899px) {
-  #app .world-map-input-tools { inset-block-start: var(--world-drawer-top, 56px); }
 }
 #app #keyboard-map-control[open] { width: min(390px, calc(100% - 2 * var(--space-3))); padding: 0 10px var(--space-2); }
 #keyboard-map-help { margin: var(--space-1) 0; }
@@ -3167,6 +3167,11 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 :is(#app,body) .map-panel-grip { display: inline-grid; place-items: center; touch-action: none; }
 #generation-modal:not(.is-beside-map) .map-panel-grip { display: none; }
 #app [data-panel-dock].is-panel-folded { height: auto; max-height: var(--panel-h); }
+/* The offer of real detail is a sentence and a button: in any dock it is as
+   tall as those, never the whole column. */
+#app #tab-studio .map-real-detail[data-panel-dock] {
+  height: auto; max-height: var(--panel-h); align-content: start;
+}
 #app [data-panel-dock].is-panel-folded > :not(.map-panel-handle, .map-panel-control) { display: none; }
 #app #tab-studio #render-studio > summary { padding-right: calc(44px + 2 * var(--space-5)); }
 #app #tab-studio #render-studio > .map-panel-control {
@@ -3609,7 +3614,7 @@ body:not([data-active-tab="studio"]) .world-panel-external .map-panel-control {
 }
 #app .active-aids:empty { display: none; }
 #app .art-scope { position: sticky; top: 0; z-index: 2; background: var(--dock-bg-panel); padding-block: var(--space-1); }
-#app #btn-apply-resimulate[data-pending]::after { content: ' (' attr(data-pending) ')'; }
+#app #btn-apply-resimulate[data-pending]::after { content: ' (' attr(data-pending) ')'; flex: none; white-space: nowrap; }
 }
 
 @layer workspaces {

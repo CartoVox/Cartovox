@@ -101,12 +101,73 @@
           ? record.disc : null;
       }
 
+      /* The author's own seasons (world/author_seasons.py): the menu names
+         the part of the year that is kept, the slider how much of the swing
+         round it is left. The world's own come with its settings. */
+      function seasonsNow() {
+        const strength = Number(settings?.season_strength ?? 1);
+        return { strength: Number.isFinite(strength) ? strength : 1, hold: settings?.season_hold || 'year' };
+      }
+
+      function seasonsAsked() {
+        const menu = el('climate-adjust-seasons');
+        const slider = el('climate-adjust-strength');
+        if (!menu || !slider || !settings) return null;
+        const strength = Number(slider.value) / 100;
+        const hold = menu.value === 'own' ? seasonsNow().hold
+          : menu.selectedOptions?.[0]?.dataset.hold || 'year';
+        return { strength, hold: strength === 1 ? 'year' : hold };
+      }
+
+      function showSeasons() {
+        const menu = el('climate-adjust-seasons');
+        const slider = el('climate-adjust-strength');
+        if (!menu || !slider) return;
+        const now = seasonsNow();
+        slider.value = String(Math.round(now.strength * 100));
+        nameSeasons(now.strength, now.hold);
+      }
+
+      /* The menu says the ready-made choice the two numbers are, or "Your
+         own", which is offered only while it is what they are. */
+      function nameSeasons(strength, hold) {
+        const menu = el('climate-adjust-seasons');
+        const options = [...(menu?.options || [])];
+        const named = strength === 1 ? options.find(option => option.value === 'earth')
+          : options.find(option => option.dataset.hold === hold && Number(option.dataset.strength) === strength);
+        const kept = named || (hold !== 'year' && options.find(option => option.dataset.hold === hold)) || null;
+        const own = options.find(option => option.value === 'own');
+        if (own) own.hidden = Boolean(kept);
+        if (menu) menu.value = kept ? kept.value : 'own';
+      }
+
+      function pickSeasons() {
+        const option = el('climate-adjust-seasons')?.selectedOptions?.[0];
+        if (option?.dataset.strength) {
+          el('climate-adjust-strength').value = String(Math.round(Number(option.dataset.strength) * 100));
+        }
+        sync();
+      }
+
+      function slideSeasons() {
+        const asked = seasonsAsked();
+        if (asked) nameSeasons(asked.strength, asked.hold);
+        sync();
+      }
+
       function changes() {
         const rain = Number(el('climate-adjust-rain')?.value || 0);
         const warmth = Number(el('climate-adjust-temperature')?.value || 0);
         const out = {};
         if (rain) out[RAINFALL] = rain;
         if (warmth) out[TEMPERATURE] = warmth;
+        const seasons = seasonsAsked();
+        const now = seasonsNow();
+        if (seasons && (seasons.strength !== now.strength
+            || (seasons.strength !== 1 && seasons.hold !== now.hold))) {
+          out.season_strength = seasons.strength;
+          out.season_hold = seasons.hold;
+        }
         const disc = worldDisc();
         if (disc) {
           for (const ring of DISC_RINGS) {
@@ -197,6 +258,17 @@
               from: Units.format('temperature-delta-c', greenhouse), to: Units.format('temperature-delta-c', greenhouse + warmth) })
               : t('This world: greenhouse warming {value}', { value: Units.format('temperature-delta-c', greenhouse, { sign: true }) });
         }
+        const strengthValue = el('climate-adjust-strength-value');
+        if (strengthValue) strengthValue.textContent = `${deviceNumber(Number(el('climate-adjust-strength')?.value || 0))}%`;
+        const seasonsNote = el('climate-adjust-seasons-note');
+        if (seasonsNote) {
+          const chosen = seasonsAsked();
+          seasonsNote.textContent = !chosen ? ''
+            : chosen.strength === 1 ? t('Each place keeps the seasons its sun gives it.')
+              : chosen.hold === 'winter' ? t('Each place stays near its winter all year. The days still lengthen and shorten: light nights in the summer months, dark days in the winter months.')
+                : chosen.hold === 'summer' ? t('Each place stays near its summer all year. The days still lengthen and shorten.')
+                  : t('Summer and winter move toward or away from each place’s yearly average. The days still lengthen and shorten.');
+        }
         syncDisc();
         const asked = Object.keys(changes()).length > 0;
         const reset = el('btn-climate-adjust-reset');
@@ -209,6 +281,7 @@
           const input = el(id);
           if (input) input.value = '0';
         }
+        showSeasons();
         syncDisc({ fromWorld: true });
         sync();
       }
@@ -228,6 +301,7 @@
         } catch (_error) {
           if (version === settingsVersion) settings = null;
         }
+        showSeasons();
         sync();
       }
 
@@ -357,6 +431,8 @@
         initialized = true;
         listen(el('climate-adjust-rain'), 'input', sync);
         listen(el('climate-adjust-temperature'), 'input', sync);
+        listen(el('climate-adjust-seasons'), 'change', pickSeasons);
+        listen(el('climate-adjust-strength'), 'input', slideSeasons);
         listen(el('climate-adjust-disc-warm'), 'change', sync);
         listen(el('climate-adjust-disc-band'), 'change', sync);
         listen(el('climate-adjust-disc-cold'), 'change', sync);

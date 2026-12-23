@@ -46,7 +46,7 @@ HEADLINES: Dict[str, Tuple[str, ...]] = {
     "topology.land_fraction": ("target_land_fraction",),
     "climate.temperature": ("equator_sst_c", "polar_sst_c"),
     "climate.wetness": ("global_mean_precip_mm",),
-    "climate.seasonality": ("axial_tilt_deg",),
+    "climate.seasonality": ("axial_tilt_deg", "season_strength", "season_hold"),
     "climate.forests": ("forest_cover",),
     "geology.mountains": ("relief_scale",),
     "geology.age": ("volcanism", "erosion_strength"),
@@ -280,6 +280,14 @@ def _headline(path: str, cfg: Any) -> Any:
     if path == "climate.wetness":
         return Text("Rainfall {amount} mm a year", amount=_number(cfg.global_mean_precip_mm, 0))
     if path == "climate.seasonality":
+        from . import author_seasons
+        if author_seasons.changed(cfg):
+            preset = author_seasons.preset_of(cfg)
+            if preset != "own":
+                return Text("Seasons: {choice}, axial tilt {degrees}°",
+                            choice=author_seasons.LABELS[preset], degrees=_number(cfg.axial_tilt_deg))
+            return Text("Seasons: {percent}% strength, axial tilt {degrees}°",
+                        percent=_number(cfg.season_strength * 100, 0), degrees=_number(cfg.axial_tilt_deg))
         return Text("Seasons: axial tilt {degrees}°", degrees=_number(cfg.axial_tilt_deg))
     if path == "climate.forests":
         return Text("Forests: cover ×{factor}", factor=_number(cfg.forest_cover, 2))

@@ -9,7 +9,7 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Translations and layouts checked again.
 
 ## Faster
-- Sculpting a large ridge now rebuilds just the area around it instead of the whole world (about 55 s to 21 s on a Quick world), and every Sculpt stroke finishes a few seconds sooner.
+- Sculpting is much faster: a stroke on a Quick world finishes in about 14 to 16 seconds, and a large ridge rebuilds just the area around it instead of the whole world (it took up to 55 seconds).
 
 - Worlds build faster: about a fifth quicker at Full size and a tenth at Quick. The first rough climate pass is shorter, so a rebuilt world's rivers and coasts may shift slightly.
 - Settings › About now shows whether the fast climate engine is loaded; if it is not, builds run several times slower.
@@ -81,10 +81,38 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Contagion map: carry a plague or an idea along the route you drew.
 - Cataclysm Lab: point the way an eruption's ash blows.
 - Import: choose land, towns, rivers and borders as separate files and they become one map. Shapefiles build worlds too, and bring their names, towns and roads.
-- Import: GeoJSON and Azgaar maps bring up to 600 towns, 400 roads, 240 rivers and 40 realms, and the review counts anything left out. A whole Azgaar map's lore fits in one import.
+- Import: GeoJSON and Azgaar maps bring up to 600 towns, 400 roads and 40 realms, and the review counts anything left out. A whole Azgaar map's lore fits in one import.
 - Import: project files from other map makers now tell you what to export.
+- Sculpt: Move island shows and grips every island of a chain, and tells you when an island belongs to one.
+- Seasons and temperature: choose no summers, no winters, gentle, strong or no seasons, and a warmer or colder world, for any world you make, Real Earth included, before or after building. The card says what the year will be like first, and ice, rivers, farming, season names and lore follow.
+- Real Earth: 16 country-sized regions, from Denmark and southern Scandinavia to Japan and New Zealand, with measured coasts and lakes.
+- Briefs understand "no summer", "eternal winter" and their opposites (English).
+- Region worlds: campaigns, the players' live view, web map, website, vault and World Bible all stay inside the region.
+- Import: river guides keep every river and lake you draw, up to 20,000 of each, even from a compressed picture. Rivers drawn on the canvas or read from GeoJSON, Azgaar and Merak files are kept the same way, and the review says how many Sketch, Quick and Full can each hold.
+- Import: "Only my rivers" now means only yours: no invented rivers, and no invented lakes once you draw some. Your own rivers appear on the map sooner as you zoom.
+- Region worlds made from your map carry its lakes and all its rivers.
+- Sculpt: move a whole island chain on continent and region maps too, even before you apply it, and in most older worlds.
+- On a two-sided disc, journeys over the Edge show their weather, and you can write scenes for journeys on the back.
 
 ## Fixes
+- A named desert, mountain range or lake keeps its name when it shrinks.
+- In small windows, panels, cards and messages on the World map no longer hide behind the top bar, and a Sculpt message never covers the Sculpt panel's buttons.
+- Imported mountains stay whole: rivers find their own way to the sea and no longer cut canyons through ranges.
+- Lakes you draw hold their water and show on every map, however small.
+- Dithered GIFs and noisy pictures no longer hang the import review.
+- Observed Earth builds at Quick size again.
+- The map on an exported world website is no longer blank.
+- Library: a world with a damaged file is named and keeps its undo history instead of vanishing, and a full disk or a read-only folder is explained in plain words.
+- Region and continent maps: Physical relief draws lakes, Escape closes an open panel before the map, and links and notices are readable.
+- World map: names are no longer crowded, cut or missing from the current map image, the map key shows its roads, sea lanes and towns, and a refined map uses its own names.
+- Print a poster shows its choices clearly, and US Letter is the right size.
+- Create: "Fit to my memory" quotes the time and space of the map it will build, and Cancel run says it is stopping.
+- Tabletop: fog covers the map right to its edge on the players' screen.
+- Write: "Chapter not saved" goes away once the chapter is saved.
+- Help and hints: the tutorial's first step always points at something, and the reason for a blocked button never covers the button.
+- Sculpt: the edits list and buttons stay readable in narrow panels and with larger text.
+- Lexicon: nothing shows above the pinned search while you scroll, and the root details stay clear of it.
+- World map: the "Magnified" card is only as tall as its text and no longer covers the Planet button, and the sharpening note is visible in small windows.
 - Import: heightmaps with a white or transparent sea, and height files with a blank or zero sea, come in with the right coast and heights.
 - Import: coloured ground maps and political maps keep their colours and coast, lakes in a GeoJSON file stay lakes, and towns that sit close together are all kept.
 - Regions made from your map keep its full detail and 16-bit heights, and come back as regions from a saved recipe.

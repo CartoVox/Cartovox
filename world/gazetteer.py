@@ -34,6 +34,7 @@ from .lore_status import field_status, lore_value
 from .measurements import LAND_BASIS
 from .political_presentation import NO_REALMS_YET
 from .government_reading import reading_rows as government_reading_rows
+from . import author_seasons
 from .ui_text import Figure, Joined, Text
 
 SCHEMA_VERSION = 1
@@ -155,9 +156,15 @@ NORTHERN_LABELS = {
 }
 
 
-def _local_season(season: str, lat: Any) -> str:
-    """A saved (northern-calendar) season as the people at ``lat`` name it."""
+def _local_season(season: str, lat: Any, config: Optional[Mapping[str, Any]] = None) -> str:
+    """A saved (northern-calendar) season as the people at ``lat`` name it: by
+    its light in a world whose author keeps one warmth all year."""
     la = _num(lat)
+    if config is not None and author_seasons.by_light(config) and season in author_seasons.QUARTERS:
+        quarter = author_seasons.QUARTERS[season]
+        if la is not None and la < 0:
+            quarter = {"spring": "autumn", "summer": "winter", "autumn": "spring", "winter": "summer"}[quarter]
+        return author_seasons.LIGHT_SEASONS[quarter]
     if la is not None and la < 0:
         return SOUTHERN_LABELS.get(season, season)
     return NORTHERN_LABELS.get(season) or SEASON_LABELS.get(season, season).lower()
@@ -192,6 +199,21 @@ COMPASS = ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
 
 # What a reader would notice first. Prompts, not canon: the writer decides
 # what to keep. Keyed by the Terran biome names the summary uses.
+#: What two biomes say instead in a world whose author keeps one warmth all
+#: year (world/author_seasons.py).
+LIGHT_SENSES = {
+    ("Boreal forest", "touch"): Text("needle litter, frost in the bark"),
+    ("Tall-grass prairie", "sight"): Text("grass to a rider's stirrup rolling to the horizon"),
+}
+
+
+def _biome_senses(biome: str, config: Mapping[str, Any]) -> Dict[str, Text]:
+    said = {key: Text(line) for key, line in (BIOME_SENSES.get(biome) or {}).items()}
+    if said and author_seasons.by_light(config):
+        said.update({key: line for (name, key), line in LIGHT_SENSES.items() if name == biome})
+    return said
+
+
 BIOME_SENSES: Dict[str, Dict[str, str]] = {
     "Open ocean": {"sight": "a horizon with nothing on it; swell in long ranks", "sound": "wind in rigging, water against the hull", "smell": "salt and tar", "touch": "spray, sun, cold nights on deck"},
     "Shelf sea": {"sight": "green water, sails on the horizon, gulls working the shallows", "sound": "gulls, breaking water on bars", "smell": "salt, weed at low tide", "touch": "damp wind, cool water"},
@@ -1446,7 +1468,7 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
                                "walls.json", "canals.json", "dams.json", "own_regions.json", "sky_constellations.json",
                                "sky_scenario.json", "world_brief.json", "historical_map.json",
                                "underworld_edits.json",
-                               *([_region_peoples_file(*home)] if home else [])))
+                               *(_region_peoples_file(*face) for face in (home, _back_home(root)) if face)))
     from .city_world import index_stamp as _city_stamp
     stamp = (stamp, _city_stamp(root))
     with _INDEX_LOCK:
@@ -2267,8 +2289,8 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
             low = min(seasonal, key=lambda key: _num(seasonal[key]) or 0.0)
             facts.append(_fact(Text("Flow"), Text(
                 "{mean} m³/s on average; highest in {peak} ({peak_flow} m³/s), lowest in {low} ({low_flow} m³/s)",
-                mean=_fmt(hydrology.get("mean_discharge_m3s")), peak=_local_season(peak, lat),
-                peak_flow=_fmt(seasonal[peak]), low=_local_season(low, lat), low_flow=_fmt(seasonal[low]))))
+                mean=_fmt(hydrology.get("mean_discharge_m3s")), peak=_local_season(peak, lat, world.config),
+                peak_flow=_fmt(seasonal[peak]), low=_local_season(low, lat, world.config), low_flow=_fmt(seasonal[low]))))
         if _num(hydrology.get("floodplain_width_km")):
             facts.append(_fact(Text("Floodplain"), Text("{width} km wide", width=_fmt(hydrology.get("floodplain_width_km"), 1)),
                                DERIVED))
@@ -2485,7 +2507,9 @@ def _seasons(world: _World, lat: Any, lon: Any, cell: Optional[dict]) -> List[di
         row = {
             "id": season,
             "label": Text(SEASON_LABELS[season]),
-            "local_label": (SOUTHERN_LABELS[season] if sun_la < 0 and fixed is None
+            "local_label": _local_season(season, sun_la, world.config)
+                           if fixed is None and author_seasons.by_light(world.config) else
+                           (SOUTHERN_LABELS[season] if sun_la < 0 and fixed is None
                             else NORTHERN_LABELS[season]),
             "temperature_c": round(temp, 1) if temp is not None else None,
             "rain_share": round(share, 3) if share is not None else None,
@@ -2628,6 +2652,8 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
             facts.append(_fact(Text("The star"), star, DERIVED))
     elif tilt is not None and la is not None and abs(la) + tilt >= 90.0:
         facts.append(_fact(Text("Midnight sun"), Text(
+            "this far poleward the sun neither sets on the longest days nor rises on the shortest")
+            if author_seasons.by_light(world.config) else Text(
             "this far poleward the sun neither sets in high summer nor rises in deep winter"), DERIVED))
     elif tilt is not None and la is not None:
         summer = 90.0 - abs(abs(la) - tilt)
@@ -2636,7 +2662,8 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
         facts.append(_fact(Text("Sun at noon"), Text(
             "{summer}° high in local high summer, {winter}° in deep winter — it passes straight overhead in between",
             **heights) if abs(la) <= tilt
-            else Text("{summer}° high in local high summer, {winter}° in deep winter", **heights), DERIVED))
+            else Text("{summer}° high on the longest day, {winter}° on the shortest", **heights)
+            if author_seasons.by_light(world.config) else Text("{summer}° high in local high summer, {winter}° in deep winter", **heights), DERIVED))
     gravity = _num(planet.get("gravity_ms2"))
     if gravity and abs(gravity - 9.81) > 0.3:
         values = dict(gravity=_fmt(gravity, 1), share=_pct(abs(gravity - 9.81) / 9.81))
@@ -2671,10 +2698,10 @@ def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any],
     geology = (cell or {}).get("surface_geology") or {}
     out: Dict[str, List[str]] = {"sight": [], "sound": [], "smell": [], "touch": [], "living": []}
     biome = ecology.get("biome") or fallback.get("biome")
-    base = BIOME_SENSES.get(str(biome)) if biome else None
+    base = _biome_senses(str(biome), world.config) if biome else None
     if base:
         for key in ("sight", "sound", "smell", "touch"):
-            out[key].append(Text(base[key]))
+            out[key].append(base[key])
     if biome and BIOME_LIVING.get(str(biome)):
         out["living"].append(Text(BIOME_LIVING[str(biome)]))
     cold = _num(climate.get("temperature_coldest_c", fallback.get("temp_coldest_c")))
@@ -2696,7 +2723,8 @@ def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any],
     elif cold is not None and cold < 5:
         out["touch"].append(Text("frosts in the cold months; breath visible at dawn"))
     if warm is not None and warm > 30:
-        out["touch"].append(Text("summer heat that empties the streets after noon"))
+        out["touch"].append(Text("heat that empties the streets after noon") if author_seasons.by_light(world.config)
+                            else Text("summer heat that empties the streets after noon"))
     if rain is not None and rain > 2000:
         out["sound"].append(Text("rain on roofs most days; gutters always running"))
     elif rain is not None and rain < 250:
@@ -2756,12 +2784,13 @@ def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any],
                 peak = max(seasonal, key=lambda key: _num(seasonal[key]) or 0.0)
                 here = ((cell or {}).get("coordinates") or {}).get("cell_center_latitude", fallback.get("lat"))
                 out["sound"].append(Text("a river that roars in {season} and whispers the rest of the year",
-                                         season=_local_season(peak, here)))
+                                         season=_local_season(peak, here, world.config)))
     elev = _num(surface.get("elevation_m", fallback.get("elevation_m")))
     if elev is not None and elev >= 2500:
         out["touch"].append(Text("thin air that shortens breath and sleep; sun that burns in cold weather"))
     elif elev is not None and elev >= 1200:
-        out["touch"].append(Text("upland air: cool nights even in summer"))
+        out["touch"].append(Text("upland air: cold nights all year") if author_seasons.by_light(world.config)
+                            else Text("upland air: cool nights even in summer"))
     soil = str(geology.get("soil") or "")
     if "floodplain" in soil.lower() or "alluvial" in soil.lower():
         out["smell"].append(Text("river mud and standing water after the floods"))
@@ -2787,7 +2816,8 @@ def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any],
     if _num(glacial.get("legacy_intensity")) and _num(glacial.get("legacy_intensity")) > 0.3:
         out["sight"].append(Text("boulders the size of houses dropped where no cliff could have shed them"))
     if _num(hydrology.get("permafrost_fraction")):
-        out["touch"].append(Text("ground that stays frozen a spade's depth down all summer"))
+        out["touch"].append(Text("ground that stays frozen a spade's depth down all year") if author_seasons.by_light(world.config)
+                            else Text("ground that stays frozen a spade's depth down all summer"))
     fantasy = (cell or {}).get("fantasy") or {}
     if fantasy.get("classification") and _num(fantasy.get("intensity")):
         out["sight"].append(Text("the marks of a {kind} region on the land and its people",
@@ -3766,7 +3796,7 @@ def _drains_text(world: _World, area: Mapping[str, Any], lat: Any, place: str,
         opening = Text("Rain on {place} runs off its streets into drains", place=place)
     parts: List[Any] = [opening]
     # A world without seasons has one, "annual".
-    seasons = [_local_season(str(season), lat) for season in area.get("overflow_seasons") or ()]
+    seasons = [_local_season(str(season), lat, getattr(world, "config", None)) for season in area.get("overflow_seasons") or ()]
     wettest = str(area.get("wettest_season"))
     if seasons:
         from .ui_text import and_list
@@ -3780,7 +3810,7 @@ def _drains_text(world: _World, area: Mapping[str, Any], lat: Any, place: str,
         parts.append(Text(", and what they cannot carry runs along the streets down to {to}", to=to))
     else:
         parts.append(Text("; its drains keep up all year") if wettest == "annual"
-                     else Text("; its drains keep up even in {season}", season=_local_season(wettest, lat)))
+                     else Text("; its drains keep up even in {season}", season=_local_season(wettest, lat, getattr(world, "config", None) or {})))
     return Joined(parts, "")
 
 
@@ -5200,6 +5230,8 @@ def _range_dossier(world: _World, fid: str) -> Dict[str, Any]:
         facts.append(_fact(Text("Summit snow"), (
             Text("snow and ice lie on the summit all year (warmest month {warmest} °C)", warmest=_fmt(warmest, 1))
             if warmest <= 0.0 or ice >= 0.5 else
+            Text("the summit thaws in its warmest month ({warmest} °C)", warmest=_fmt(warmest, 1))
+            if author_seasons.by_light(world.config) else
             Text("the summit thaws in summer (warmest month {warmest} °C)", warmest=_fmt(warmest, 1))), DERIVED,
             Text("the saved climate at the range's highest cell")))
     elif lat is not None and world.sheet is None:
@@ -6432,9 +6464,9 @@ def _biome_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if painted_word is not None:
         facts.append(_fact(Text("Biome source"), painted_word, AUTHORED))
     dossier["sections"].append(_section("biome", Text("The biome"), facts))
-    senses = BIOME_SENSES.get(senses_name)
+    senses = _biome_senses(str(senses_name), world.config)
     if senses:
-        dossier["senses"] = {k: [Text(v)] for k, v in senses.items()}
+        dossier["senses"] = {k: [v] for k, v in senses.items()}
         if BIOME_LIVING.get(senses_name):
             dossier["senses"]["living"] = [Text(BIOME_LIVING[senses_name])]
     return _finish(world, dossier)
@@ -7061,6 +7093,57 @@ def _region_record(world_dir: str) -> Optional[Tuple[str, str, Dict[str, Any]]]:
         return None
 
 
+#: What the ids of a two-sided disc's back start with, as Travel names its
+#: places (world/region_travel.py BACK_PREFIX).
+BACK_PREFIX = "back:"
+
+
+def _sided(subtitle: str, prefix: str) -> str:
+    """A subtitle, saying so when the place is on the disc's back."""
+    return Joined([subtitle, Text("back of the disc")], " · ") if prefix else subtitle
+
+
+def _back_home(world_dir: str) -> Optional[Tuple[str, str]]:
+    """The region and level of a two-sided disc's back, or None."""
+    home = _region_home(world_dir)
+    if home is None:
+        return None
+    from .disc_worlds import disc_of, face_region
+    disc = disc_of(world_dir)
+    back = face_region(disc, "back") if disc else None
+    return (str(back), home[1]) if back else None
+
+
+def _back_record(world_dir: str) -> Optional[Tuple[str, str, Dict[str, Any]]]:
+    """A two-sided disc's back as :func:`_region_record` gives the front, or
+    None when there is none or it is not settled yet."""
+    home = _back_home(world_dir)
+    if home is None:
+        return None
+    from . import region_peoples as rp
+    try:
+        return home[0], home[1], rp.read(world_dir, *home, build_missing=False)
+    except (FileNotFoundError, KeyError, ValueError, OSError):
+        return None
+
+
+def _region_records(world_dir: str) -> List[Tuple[str, Tuple[str, str, Dict[str, Any]]]]:
+    """A region world's settled ground: its region, and a two-sided disc's
+    back, each with what the ids of its places start with."""
+    return [(prefix, found) for prefix, found in (("", _region_record(world_dir)),
+                                                  (BACK_PREFIX, _back_record(world_dir))) if found]
+
+
+def _region_record_of(world_dir: str, fid: str) -> Tuple[str, str, str, str, Dict[str, Any]]:
+    """Where a region place or division id is kept: what its ids start with,
+    its own id there, the region, its level and record."""
+    prefix = BACK_PREFIX if str(fid).startswith(BACK_PREFIX) else ""
+    found = _back_record(world_dir) if prefix else _region_record(world_dir)
+    if found is None:
+        raise KeyError("This world has no settled region")
+    return (prefix, str(fid)[len(prefix):], *found)
+
+
 def _region_place_subtitle(place: Mapping[str, Any], divisions: Mapping[str, str],
                            wild: bool = False) -> str:
     bits = [REGION_CLASS_LABELS.get(place["class"], str(place["class"]).title())]
@@ -7075,27 +7158,28 @@ def _region_place_subtitle(place: Mapping[str, Any], divisions: Mapping[str, str
 
 def _region_entries(world_dir: str) -> List[Dict[str, Any]]:
     """Index rows for a region world's places and divisions."""
-    found = _region_record(world_dir)
-    if found is None:
-        return []
-    _rid, _level, record = found
+    return [row for prefix, (_rid, _level, record) in _region_records(world_dir)
+            for row in _record_entries(record, prefix)]
+
+
+def _record_entries(record: Mapping[str, Any], prefix: str) -> List[Dict[str, Any]]:
     from . import region_peoples as rp
     term = str(record.get("term") or "division")
     names = {d["id"]: d["name"] for d in record["divisions"]}
     out = []
     for division in record["divisions"]:
         seat = rp.place_of(record, division.get("seat"))
-        entry = _entry("regiondivisions", division["id"], division["name"],
-                       f"{term.title()} · {_km2(division.get('area_km2'))} · seat "
-                       f"{division.get('seat_name') or '—'}",
+        entry = _entry("regiondivisions", prefix + division["id"], division["name"],
+                       _sided(f"{term.title()} · {_km2(division.get('area_km2'))} · seat "
+                              f"{division.get('seat_name') or '—'}", prefix),
                        (seat or {}).get("lat"), (seat or {}).get("lon"),
                        aliases=[term, str(division.get("seat_name") or "")])
         entry["rank"] = int(division.get("index") or 0)
         entry["kind_label"] = term.title()
         out.append(entry)
     for place in record["places"]:
-        entry = _entry("regionplaces", place["id"], place["name"],
-                       _region_place_subtitle(place, names, bool(record.get("wild"))),
+        entry = _entry("regionplaces", prefix + place["id"], place["name"],
+                       _sided(_region_place_subtitle(place, names, bool(record.get("wild"))), prefix),
                        place.get("lat"), place.get("lon"),
                        aliases=[str(place["class"]), *(["harbour"] if place.get("port") else [])])
         entry["rank"] = rp.CLASSES.index(place["class"]) if place["class"] in rp.CLASSES else 9
@@ -7128,12 +7212,9 @@ def _region_place_dossier(world: _World, fid: str) -> Dict[str, Any]:
     """A region world's town, village, hamlet or castle: its people, ground,
     climate, lord and story, its neighbours and roads (world/region_gazetteer.py)."""
     from .region_gazetteer import FeatureNotFound, dossier as region_dossier
-    found = _region_record(world.dir)
-    if found is None:
-        raise KeyError("This world has no settled region")
-    rid, level, record = found
+    prefix, own_id, rid, level, record = _region_record_of(world.dir, fid)
     try:
-        card = region_dossier(world.dir, rid, fid, level=level)
+        card = region_dossier(world.dir, rid, own_id, level=level)
     except FeatureNotFound as exc:
         raise KeyError(str(exc)) from exc
     if card.get("type") != "place":
@@ -7141,7 +7222,7 @@ def _region_place_dossier(world: _World, fid: str) -> Dict[str, Any]:
     place = card["place"]
     names = {d["id"]: d["name"] for d in record["divisions"]}
     full = next(p for p in record["places"] if p["id"] == place["id"])
-    subtitle = _region_place_subtitle(full, names, bool(record.get("wild")))
+    subtitle = _sided(_region_place_subtitle(full, names, bool(record.get("wild"))), prefix)
     dossier = _base("regionplaces", fid, place["name"], subtitle, place.get("lat"), place.get("lon"))
     dossier["region_map"] = f"{rid}:{level}"
     dossier["region_at"] = place.get("at")
@@ -7173,7 +7254,7 @@ def _region_place_dossier(world: _World, fid: str) -> Dict[str, Any]:
             facts.append(_fact(label, _region_person(person), SUGGESTION))
     if names.get(full.get("division")):
         facts.append(_fact(Text("Division"), names[full["division"]], DERIVED))
-        dossier["related"].append({"id": f"regiondivisions:{full['division']}",
+        dossier["related"].append({"id": f"regiondivisions:{prefix}{full['division']}",
                                    "name": names[full["division"]], "kind": "regiondivisions",
                                    "relation": Text("lies in")})
     realm = place.get("realm") or {}
@@ -7201,7 +7282,7 @@ def _region_place_dossier(world: _World, fid: str) -> Dict[str, Any]:
         dossier["sections"].append(_section("roads", Text("Roads"), items=roads))
     for row in card.get("nearest_places") or []:
         dossier["neighbours"].append({
-            "id": f"regionplaces:{row['id']}", "name": row["name"],
+            "id": f"regionplaces:{prefix}{row['id']}", "name": row["name"],
             "tier": _said(REGION_CLASS_LABELS.get(row.get("class"), "")),
             "distance_km": row.get("distance_km"), "bearing": row.get("direction") or ""})
     dossier["caveats"].append(_region_caveat(record))
@@ -7213,12 +7294,9 @@ def _region_division_dossier(world: _World, fid: str) -> Dict[str, Any]:
     """A region world's barony, shire or province: its seat, lord, people
     and places (world/region_gazetteer.py)."""
     from .region_gazetteer import FeatureNotFound, dossier as region_dossier
-    found = _region_record(world.dir)
-    if found is None:
-        raise KeyError("This world has no settled region")
-    rid, level, record = found
+    prefix, own_id, rid, level, record = _region_record_of(world.dir, fid)
     try:
-        card = region_dossier(world.dir, rid, fid, level=level)
+        card = region_dossier(world.dir, rid, own_id, level=level)
     except FeatureNotFound as exc:
         raise KeyError(str(exc)) from exc
     if card.get("kind") != "division":
@@ -7227,7 +7305,7 @@ def _region_division_dossier(world: _World, fid: str) -> Dict[str, Any]:
     term = str(card.get("term") or "division")
     latlon = card.get("latlon") or [None, None]
     dossier = _base("regiondivisions", fid, card["name"],
-                    f"{term.title()} · {_km2(data.get('area_km2'))}", latlon[0], latlon[1])
+                    _sided(f"{term.title()} · {_km2(data.get('area_km2'))}", prefix), latlon[0], latlon[1])
     dossier["kind_label"] = term.title()
     dossier["region_map"] = f"{rid}:{level}"
     dossier["region_at"] = card.get("at")
@@ -7251,7 +7329,7 @@ def _region_division_dossier(world: _World, fid: str) -> Dict[str, Any]:
                                        "kind": "realms", "relation": Text("held by")})
     dossier["sections"].append(_section("division", Text("The {term}", term=term), facts))
     for row in card.get("holds") or []:
-        dossier["related"].append({"id": f"regionplaces:{row['id']}", "name": row["name"],
+        dossier["related"].append({"id": f"regionplaces:{prefix}{row['id']}", "name": row["name"],
                                    "kind": "regionplaces",
                                    "relation": _said(REGION_CLASS_LABELS.get(row.get("class"), "").lower())})
     dossier["caveats"].append(_region_caveat(record))

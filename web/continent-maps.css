@@ -65,7 +65,10 @@
 }
 #app #home-map-preview img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 #app #home-map-preview:not([hidden]) ~ #map-loading-state {
-  inset: var(--space-5) auto auto 50%; transform: translateX(-50%);
+  /* Under the task rail, at the height it wraps to (map-dock.css .map-export-grid). */
+  inset: max(var(--world-drawer-top, 56px),
+    calc(var(--world-workspace-top, 8px) + var(--world-rail-measured, 0px) + var(--space-2))) auto auto 50%;
+  transform: translateX(-50%);
   width: max-content; max-width: 90%; padding: var(--space-2) var(--space-4);
   border-radius: var(--r-sm); backdrop-filter: none;
 }

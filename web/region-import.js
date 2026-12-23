@@ -383,7 +383,9 @@
         [t('Size'), found.label],
         [t('Where'), latLonText(row.lat, row.lon)],
         [t('Ground'), model.ground],
-        [t('Your map'), t('{towns} towns · {rivers} rivers', { towns: found.towns, rivers: found.rivers })],
+        [t('Your map'), found.lakes
+          ? t('{towns} towns · {rivers} rivers · {lakes} lakes', { towns: found.towns, rivers: found.rivers, lakes: found.lakes })
+          : t('{towns} towns · {rivers} rivers', { towns: found.towns, rivers: found.rivers })],
         [t('Estimate'), level_?.estimate || ''],
       ];
       el('import-region-facts').innerHTML = facts.map(([label, value]) =>

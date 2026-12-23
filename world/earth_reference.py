@@ -225,6 +225,11 @@ def report_rows(report: Any, grid: Any, arrays: Mapping[str, np.ndarray],
     if getattr(cfg, "real_earth", ""):
         from .real_earth import DOSSIER, OBSERVED_DOSSIER
         caveat = Text(OBSERVED_DOSSIER if cfg.real_earth == "observed" else DOSSIER)
+        from .author_seasons import record
+        author = record(cfg)
+        if author:
+            caveat = Joined((caveat, Text("The author changed its seasons or temperature: {seasons}.",
+                                          seasons=author["label"])), " ")
     world_land = numbers["land_fraction"]
     report.add(
         "earth.land_fraction", SYSTEM, "info", Text("Land share of the surface"),

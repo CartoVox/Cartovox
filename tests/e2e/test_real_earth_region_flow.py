@@ -57,7 +57,7 @@ def _open_create(page, atlas_page):
     atlas_page.open_workspace('create', 'explorer')
     card = page.locator('#create-earth-card')
     expect(card).to_be_hidden()
-    opener = page.get_by_role('button', name='Real Earth', exact=True)
+    opener = page.locator('#create-start-earth')
     opener.focus()
     page.keyboard.press('Enter')
     expect(card).to_be_visible()
@@ -207,3 +207,26 @@ def test_draw_a_box_on_real_earth(atlas_page, monkeypatch):
     assert len(started) == 1
     _wait_for(lambda: len(regions) == 1, page)
     assert len(regions) == 1 and regions[0]['width'] > 10
+
+
+@pytest.mark.viewports('desktop', 'minimum')
+def test_denmark_without_summers_says_its_months_and_builds_them(atlas_page, monkeypatch):
+    """The seasons are read back in plain words before anything is built, and
+    reach the build beside the region."""
+    page = atlas_page.page
+    started, regions = _stub_server(page, monkeypatch)
+    card = _open_create(page, atlas_page)
+    card.get_by_role('radio', name='Observed Earth', exact=False).check()
+    card.locator('[data-earth-region]').select_option(label='Denmark and southern Scandinavia')
+    preset = card.locator('[data-season-preset]')
+    expect(card).to_contain_text('the coldest month is about 2 °C and the warmest about 17.2 °C.')
+    preset.select_option('no_summer')
+    expect(card).to_contain_text('The days still lengthen and shorten')
+    expect(card).to_contain_text('the warmest about 5 °C. On Earth they are 2 °C and 17.2 °C.')
+    expect(card.locator('[data-season-strength]')).to_have_value('20')
+    with page.expect_response(lambda res: res.url.endswith('/api/real-earth/build')) as reply:
+        card.locator('[data-earth-tier="quick"]').click()
+    assert reply.value.ok, reply.value.text()
+    asked = json.loads(reply.value.request.post_data)
+    assert asked['region'] == 'southern-scandinavia' and asked['seasons']['preset'] == 'no_summer'
+    assert started and _wait_for(lambda: regions, page)

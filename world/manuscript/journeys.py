@@ -208,13 +208,16 @@ class RouteReader:
         key = ('region',) + tuple(params.get(key) for key in ('from', 'to', 'mode', 'season', 'profile', 'party_size'))
         if drawn:
             params['drawn'] = drawn
+            # A line drawn on the back of a two-sided disc lies between two places there.
+            if params['from'].startswith('back:') and params['to'].startswith('back:'):
+                params['face'] = 'back'
             key += (tuple(map(tuple, drawn)),)
         if key not in self.cache:
             try:
                 if drawn:
                     from world.region_travel_drawn import solve_drawn
                     result = solve_drawn(self.world_dir, drawn, mode=travel, season=params['season'],
-                                         party_size=params['party_size'])
+                                         party_size=params['party_size'], face=params.get('face', 'front'))
                 else:
                     result = solve_region(self.world_dir, params['from'], params['to'], mode=travel,
                                           season=params['season'], profile=params['profile'],

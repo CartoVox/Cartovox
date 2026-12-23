@@ -252,3 +252,23 @@ def test_make_wears_the_librarys_page_heading_margins_and_type(atlas_page):
     assert abs(make['left'] - library['left']) <= 1, (make, library)
     assert make['ruled'] == 'solid'
     assert make['smallest'] >= 10.5, make
+
+
+def test_the_players_view_leaves_the_guide_strip_behind(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.locator('#make-open').click()
+    page.locator('[data-make-route]').last.click()
+    page.locator('[data-make-action="campaign-open"]').click()
+    strip = page.locator('#make-guide-return')
+    expect(strip).to_be_visible()
+    close = page.locator('#campaign-desk-close')
+    if close.is_visible():
+        close.click()
+    page.locator('#campaign-present').click()
+    page.wait_for_function("document.body.classList.contains('campaign-player-presenting')")
+    expect(strip).to_be_hidden()
+    stage = page.locator('#tab-campaign').bounding_box()
+    assert stage['y'] < 30, stage
+    page.locator('#campaign-exit-present').click()
+    expect(strip).to_be_visible()

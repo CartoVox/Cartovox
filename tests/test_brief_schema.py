@@ -146,7 +146,10 @@ def test_every_graded_control_has_a_neutral_middle_and_steps_for_the_rest():
             continue
         assert field.default == neutral, field.path
         if field.path in B.GRADED_STEPS:
-            assert set(B.GRADED_STEPS[field.path]) == set(field.values) - {neutral}, field.path
+            # A held season (world/author_seasons.py) is the author's own, the
+            # same on every planet, and no step from one.
+            held = set(B.SEASONS_HELD) if field.path == "climate.seasonality" else set()
+            assert set(B.GRADED_STEPS[field.path]) == set(field.values) - {neutral} - held, field.path
 
 
 AUTO_OF = {"climate.forests": "natural"}

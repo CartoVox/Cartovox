@@ -753,7 +753,13 @@
       }
       renderPresetList(rows, say);
       group.label = say('Presets');
-      setHtml(group, rows.map(row => `<option value="preset:${escapeHtml(row.id)}">${escapeHtml(row.built_in ? say(row.name) : row.name)} (${escapeHtml(say(PRESET_FORMAT_LABELS[row.format] || row.format))})</option>`).join(''));
+      // The format is told once: "Kindle", not "Kindle (Kindle)".
+      const labelled = row => {
+        const name = row.built_in ? say(row.name) : row.name;
+        const format = say(PRESET_FORMAT_LABELS[row.format] || row.format);
+        return name.toLowerCase().includes(format.toLowerCase()) ? name : `${name} (${format})`;
+      };
+      setHtml(group, rows.map(row => `<option value="preset:${escapeHtml(row.id)}">${escapeHtml(labelled(row))}</option>`).join(''));
     }
 
     // ------------------------------------------------------------------

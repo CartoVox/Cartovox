@@ -994,6 +994,44 @@ def edge_sea_km(disc: Mapping[str, Any], a: Mapping[str, Any], b: Mapping[str, A
             "edge_km": round(edge, 1), "in_km": round(max(rim - rb, 0.0), 1)}
 
 
+def edge_way(disc: Mapping[str, Any], a: Mapping[str, Any], b: Mapping[str, Any]) -> List[List[float]]:
+    """The sea way :func:`edge_sea_km` measures, as [longitude, latitude]
+    points on the disc's globe: the front's rim north of its equator, the
+    back's south of it."""
+    rim = 90.0 - float(disc["rim_deg"])
+    lon_a, lon_b = float(a["lon"]), float(b["lon"])
+    side = 1.0 if float(a["lat"]) >= 0.0 else -1.0
+    turn = (lon_b - lon_a + 180.0) % 360.0 - 180.0
+    steps = max(1, math.ceil(abs(turn) / 10.0))
+    lons = [(lon_a + turn * k / steps + 180.0) % 360.0 - 180.0 for k in range(steps + 1)]
+    points = [[lon_a, float(a["lat"])], *([lon, side * rim] for lon in lons),
+              [lon_b, -side * rim], [lon_b, float(b["lat"])]]
+    return [p for k, p in enumerate(points) if not k or p != points[k - 1]]
+
+
+def _whole_way(legs: Sequence[Mapping[str, Any]], sea: Sequence[Sequence[float]]) -> Dict[str, Any]:
+    """A journey over the Edge from door to door, both faces and the sea
+    between, with the share of its days each leg takes (world/weather_route.py
+    reads the weather by them: a day's walk is a short way and a day's sail a
+    long one)."""
+    days = sum(leg["travel_days"] for leg in legs)
+    coordinates: List[List[float]] = []
+    stages = []
+    for leg in legs:
+        points = [list(p) for p in (leg["route"]["coordinates"] if leg["route"] else sea)]
+        before = len(coordinates)
+        coordinates.extend(points[1:] if coordinates and coordinates[-1] == points[0] else points)
+        if len(coordinates) > max(before, 1) and leg["travel_days"] > 0:
+            stages.append({"last": len(coordinates) - 1, "share": leg["travel_days"] / days,
+                           "sea": leg["kind"] == "sea"})
+        elif stages:
+            stages[-1]["last"] = len(coordinates) - 1
+    total = sum(row["share"] for row in stages)
+    for row in stages:
+        row["share"] = round(row["share"] / total, 6)
+    return {"type": "LineString", "coordinates": coordinates, "stages": stages}
+
+
 def solve_across(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
                  season: str = "annual", party_size: int = 4,
                  profile: str = "balanced") -> Dict[str, Any]:
@@ -1073,9 +1111,9 @@ def solve_across(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
                 "name": p["name"], "class": p["class"], "lat": p["lat"], "lon": p["lon"],
                 "at": p["at"], "port": bool(p.get("port")), "face": side["face"]}
 
-    # The map the journey is drawn on is the front's: a leg on the back is
-    # listed, not drawn on it.
-    route = next((leg["route"] for leg in legs if leg.get("face") == "front"), None)
+    # Each side's map draws the leg on it; the whole way is what the
+    # journey's weather is read along and what a campaign keeps.
+    route = _whole_way(legs, edge_way(back, harbours[0], harbours[1]))
     return {
         "scope": "region", "region": back["front"], "level": level, "across_edge": True,
         "start": endpoint(faces[0]), "end": endpoint(faces[1]),
@@ -1094,7 +1132,7 @@ def solve_across(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
         "elevation_profile": None, "legs": legs,
         "door_to_door": {"legs": legs, "distance_km": round(distance, 2),
                          "travel_hours": round(hours, 2), "travel_days": round(days, 2)},
-        "route": route or {"type": "LineString", "coordinates": [], "fractions": []},
+        "route": route,
         "edge": dict(sea, crossing_hours=EDGE_CROSSING_HOURS),
         "unknown_country": bool(back.get("unaware")),
         "journal": [], "alternatives": [], "hazards": [],
@@ -1117,38 +1155,47 @@ def route_weather(world_dir: str, *, face: str = "front", **options: Any) -> Dic
     region's coast, not the world cell's (a planet cell a region's coast
     lies in may be sea or land whole), and each day's temperature is the
     region's: its warmth there against the planet's at the same place moves
-    the planet's day by the difference (a valley's warmth, a fell's cold)."""
+    the planet's day by the difference (a valley's warmth, a fell's cold).
+    ``face`` "edge" is a journey over the Edge of a two-sided disc, read on
+    each side's own ground."""
     import cv2
     from .weather_route import route_weather as planet_weather, say_dates
     from .weather_year import season_words
-    rid, level = face_region(world_dir, face)
-    held = ground(world_dir, rid, level)
-    g = held["g"]
+    faces = ("front", "back") if face == "edge" else (face,)
+    rid, level = face_region(world_dir, faces[0])
+    grounds = [ground(world_dir, *face_region(world_dir, side))["g"] for side in faces]
 
     # By ship a day is at sea off the land; on foot or horse a day on the
     # shore, or a cell off it, is still a day ashore.
     ship = str(options.get("mode") or "ship") == "ship"
-    land = g.land if ship else cv2.dilate(g.land.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    lands = [g.land if ship else cv2.dilate(g.land.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+             for g in grounds]
+
+    def side_of(lat: float) -> int:
+        return 1 if len(grounds) > 1 and lat < 0.0 else 0
 
     def sea_at(lat: float, lon: float) -> Optional[bool]:
-        cell = g.cell_of(float(lat), float(lon))
-        return None if cell is None else not bool(land[cell])
+        k = side_of(float(lat))
+        cell = grounds[k].cell_of(float(lat), float(lon))
+        return None if cell is None else not bool(lands[k][cell])
 
     result = planet_weather(world_dir, sea_at=sea_at, **options)
     if not result.get("available"):
         return result
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         from .region_peoples import _sample_world
-        world_annual = _sample_world(data, "temp_annual", g.lat, g.lon, False)
-    offset = np.asarray(g.fields["temp_annual"], dtype=np.float64) - world_annual
+        offsets = [np.asarray(g.fields["temp_annual"], dtype=np.float64)
+                   - _sample_world(data, "temp_annual", g.lat, g.lon, False) for g in grounds]
     rows = (result.get("chosen") or {}).get("timeline") or []
     for row in rows:
-        cell = g.cell_of(float(row["lat"]), float(row["lon"]))
-        if cell is None:
+        k = side_of(float(row["lat"]))
+        cell = grounds[k].cell_of(float(row["lat"]), float(row["lon"]))
+        if cell is not None:
+            shift = float(offsets[k][cell])
+            row["temperature_c"] = round(float(row["temperature_c"]) + shift, 1)
+            row["region_offset_c"] = round(shift, 1)
+        elif face != "edge":
             continue
-        shift = float(offset[cell])
-        row["temperature_c"] = round(float(row["temperature_c"]) + shift, 1)
-        row["region_offset_c"] = round(shift, 1)
         # The season as the region's people name it: south of the equator
         # the northern calendar's summer is their winter.
         northern = row.get("northern_season")
@@ -1158,7 +1205,7 @@ def route_weather(world_dir: str, *, face: str = "front", **options: Any) -> Dic
             date = row.get("date", "")
             if isinstance(date, Joined) and date.parts:
                 # The date's last piece is its season (weather_year.date_label).
-                row["date"] = Joined([*date.parts[:-1], season_words("southern", local)],
+                row["date"] = Joined([*date.parts[:-1], season_words("southern", local, bool(row.get("by_light")))],
                                      date.separator)
             else:
                 row["date"] = str(date).replace("northern " + northern, "southern " + local)

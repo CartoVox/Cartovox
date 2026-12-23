@@ -661,6 +661,13 @@ def biome_frame(world_dir: str, grid, elevation, biome_id, land, rivers=None,
     return _write(world_dir, name or FRAMES["biomes"]["file"], image)
 
 
+def frame_beside(name: str, world_dir: str, grid: Any, args: tuple, kwargs: Dict[str, Any]) -> Optional[str]:
+    """One of the frames above, in a process of its own."""
+    from .ground_products import unpacked_grid
+    return {"relief_frame": relief_frame, "climate_frame": climate_frame,
+            "biome_frame": biome_frame}[name](world_dir, unpacked_grid(grid), *args, **kwargs)
+
+
 #: Emitters drawing beside a build, by world folder: the build settles its
 #: own (:func:`settle`) before anything clears or reads its pictures.
 _ACTIVE: Dict[str, "_Emitter"] = {}
@@ -690,6 +697,9 @@ class _Emitter:
         self.lock = threading.Lock()
         self.pending: list = []
         self.closed = False
+        #: A local rebuild's processes (world/publication_readers.py), when
+        #: one may draw: the thread here then waits without the interpreter.
+        self.readers = None
         self.executor = None
         if background:
             from .generation_performance import SidePool
@@ -762,16 +772,16 @@ class _Emitter:
         if values.get("elevation") is not None:
             drawn["elevation"] = np.array(values["elevation"], dtype=np.float32)
         if stage == "relief":
-            return relief_frame(world_dir, values["grid"],
-                                values["elevation"], values["land"], name=name)
+            return self._frame(relief_frame, values["grid"],
+                               values["elevation"], values["land"], name=name)
         if stage == "climate":
-            return climate_frame(world_dir, values["grid"], values["elevation"],
-                                 values["land"], values["temperature"],
-                                 values["precipitation"], name=name)
+            return self._frame(climate_frame, values["grid"], values["elevation"],
+                               values["land"], values["temperature"],
+                               values["precipitation"], name=name)
         if stage == "biomes":
             if drawn.get("elevation") is None or values.get("grid") is None:
                 return None
-            return biome_frame(world_dir, values["grid"], drawn["elevation"],
+            return self._frame(biome_frame, values["grid"], drawn["elevation"],
                                values["biome_id"], values["land"],
                                rivers=values.get("rivers"), lakes=values.get("lakes"),
                                name=name)
@@ -780,6 +790,19 @@ class _Emitter:
         # show (web/generation-runner.js landReveal): the Landmarks sheet
         # this used to point at was not the map the world opens on.
         return drawn.get("picture")
+
+    def _frame(self, function: Callable[..., Optional[str]], grid: Any, *args: Any,
+               **kwargs: Any) -> Optional[str]:
+        """``function(world_dir, grid, ...)``, in one of the build's readers
+        when it has enough of them to lend one to a picture."""
+        here = lambda: function(self.world_dir, grid, *args, **kwargs)
+        if self.readers is None or self.readers.count < 3:
+            return here()
+        from .ground_products import packed_grid
+        from .publication_readers import result_or
+        return result_or(self.readers.submit(
+            "pictures", "live_preview", "frame_beside", None, function.__name__, self.world_dir,
+            packed_grid(grid), args, kwargs), here)
 
     def _emit(self, stage: str, values: Mapping[str, Any]) -> None:
         frame = FRAMES[stage]

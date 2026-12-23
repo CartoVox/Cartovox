@@ -60,6 +60,10 @@ def test_latest_notes_revisions_presentation_and_documents_survive(pair):
     current = manifest.load_manifest(str(root))
     assert current['resolved_config']['width'] == 720
     assert current['revisions'][-1]['parent'] == old
+    # The finer world is told apart from the Sketch it replaced.
+    assert current['revisions'][-1]['label'] == 'Refined to Quick'
+    assert current['revisions'][-1]['i18n']['label'] == {
+        'key': 'Refined to {tier}', 'values': {'tier': {'key': 'Quick', 'values': {}}}}
     assert current['notes'] == 'During the build' and current['is_favorite']
     manifest.check_revision(str(root), old)
     snapshots = manifest.read_json(str(root / 'snapshots/meta.json'))

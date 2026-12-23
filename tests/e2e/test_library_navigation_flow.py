@@ -184,3 +184,33 @@ def test_imported_world_name_and_switcher_actions_wrap_at_large_type(atlas_page)
           el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)""")
     page.keyboard.press("Escape")
     expect(page.locator(".world-chip-button")).to_be_focused()
+
+
+def test_a_world_with_a_damaged_file_is_named_and_keeps_its_undo_history(shelf):
+    # Its card was gone without a word, and the shelf dropped its undo
+    # history as it does a deleted world's.
+    page = shelf.page
+    folder = shelf.server.data_root / 'worlds' / 'damaged-0001'
+    folder.mkdir(parents=True)
+    (folder / 'world.json').write_text('{"id": "damaged-0001", "na', encoding='utf-8')
+    try:
+        page.evaluate("""async () => {
+          for (const world of ['damaged-0001', 'gone-0002'])
+            await AtlasPersistentUndo.store().keep(world, {scope: 'world', world, base: '1'}, {undo: [1], redo: []});
+        }""")
+        page.evaluate("loadArchive()")
+        page.evaluate("switchTab('archive')")
+        note = page.locator('#library-unreadable')
+        expect(note).to_contain_text('Nothing has been deleted')
+        expect(note).to_contain_text(str(Path('worlds') / 'damaged-0001'))
+        kept = "AtlasPersistentUndo.store().list().then(rows => rows.map(row => row.key).filter(key => /-000[12]$/.test(key)))"
+        page.wait_for_function(f"{kept}.then(keys => !keys.includes('gone-0002'))")
+        assert page.evaluate(kept) == ['damaged-0001']
+        page.evaluate("atlasAppSettings.set({appearance:{language:'de', textScale:1.25}})")
+        expect(note).to_contain_text('Es wurde nichts gelöscht')
+        assert note.evaluate('e => e.scrollWidth <= e.clientWidth')
+    finally:
+        (folder / 'world.json').unlink()
+        folder.rmdir()
+    page.evaluate("loadArchive()")
+    expect(note).to_be_hidden()

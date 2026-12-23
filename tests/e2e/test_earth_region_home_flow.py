@@ -6,22 +6,10 @@ pytestmark = pytest.mark.e2e
 
 
 def _build_region(atlas_page, monkeypatch, region, *, observed=False):
-    from dataclasses import replace
-    from world import generation_quality, job_costs, region_maps
+    from world import job_costs
 
-    # Only grid and iteration counts are reduced. Both jobs, the Earth data,
-    # map labels, Library card and region home view go through the real routes.
-    studio_quality = generation_quality.enforce_studio_quality
-
-    def small_grid(cfg, *, tier):
-        if tier != 'quick':
-            return studio_quality(cfg, tier=tier)
-        # At 180 columns the Bosporus is closed, as on both shipping grids.
-        width = 180 if observed else 144
-        return replace(cfg, width=width, height=width // 2, moisture_iterations=8, current_iterations=16), {}
-
-    monkeypatch.setattr(generation_quality, 'enforce_studio_quality', small_grid)
-    monkeypatch.setitem(region_maps.DETAIL_LEVELS, 'standard', 200)
+    # The build runs in its own interpreter, which a reduction patched in here
+    # does not reach: a level only the server holds coarser never reads as built.
     monkeypatch.setenv('CARTOVOX_BUILD_CORES', '2')
     monkeypatch.setattr(job_costs, 'machine_room', lambda: (24 << 30, 32 << 30))
     page = atlas_page.page

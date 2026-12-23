@@ -1134,18 +1134,21 @@ export function plannedDistrictStats(header,d){
  return {area,people,density:area?people/(area/1e6):0,buildings:d.counts.buildings||0,streets:d.counts.streets||0,blocks:d.counts.blocks||0};
 }
 
-export function wallStats(wall){
+/** A wall's figures. One the planner laid out (circuit 'auto' or 'rect') holds
+ *  no line of its own: its length and gates are those of the planned wall. */
+export function wallStats(wall,planned=null){
  const ring=Array.isArray(wall.circuit)?wall.circuit:null;
- const length=ring?lineLength(ring,true):0;
- const gates=Array.isArray(wall.gates)?wall.gates.length:null;
- const towers=ring&&wall.towers_m?Math.floor(length/wall.towers_m):null;
+ const length=ring?lineLength(ring,true):planned?.length_m||0;
+ const gates=Array.isArray(wall.gates)?wall.gates.length:Array.isArray(planned?.gates)?planned.gates.length:null;
+ const towers=length&&wall.towers_m?Math.floor(length/wall.towers_m):null;
  return {length,gates,towers};
 }
 
 /** City-wide figures for the statistics panel. */
 export function cityStats(header){
  const intent=fullIntent(header.intent),people=header.population.placed;
- const walls=intent.walls.filter(w=>!w.demolished).map(wallStats);
+ const walls=intent.walls.filter(w=>!w.demolished)
+  .map(wall=>wallStats(wall,header.plan.walls?.find(row=>row.id===wall.id)));
  return {
   people,
   districts:header.plan.districts.length,

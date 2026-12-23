@@ -129,3 +129,37 @@ def test_ahead_shares_saved_air_and_soil_only_on_the_same_ground(monkeypatch):
         local_climate.solve(grid, cfg, saved, z, edited, land, footprint, ahead=ahead)
         assert len(calls) == 2
         np.testing.assert_array_equal(calls[-1], land)
+
+
+def test_readers_solve_the_same_air_as_the_build():
+    """In processes of their own (world/publication_readers.py), a pair of
+    solves gives the build's own, and a lane answers only for its pair."""
+    from world import publication_readers
+    from world.render_cache import app_revision
+    grid, cfg, z, land = _island()
+    footprint = (np.abs(grid.lon2d_deg) > 167) & (np.abs(grid.lat2d_deg + 24) < 11)
+    edited = z.copy()
+    edited[76, -1] += 240.
+    shore = land.copy()
+    shore[76, -1] = False
+    readers = publication_readers.Readers(2, app_revision())
+    try:
+        with worker_limit(2):
+            saved = Climate(grid, cfg, z, land).run()
+            for old in (land, shore):
+                reference, _ = local_climate.solve(grid, cfg, saved, z, edited, land, footprint,
+                                                   old_land=old)
+                ahead = local_climate.solve_saved_ahead(grid, cfg, saved, z, old, footprint, readers=readers)
+                assert isinstance(ahead, local_climate.ReaderSolve)
+                result, _ = local_climate.solve(grid, cfg, saved, z, edited, land, footprint,
+                                                old_land=old, ahead=ahead)
+                for key in ("precip_annual", "temp_annual", "wind_u_annual", "wind_v_annual"):
+                    np.testing.assert_array_equal(getattr(result, key), getattr(reference, key))
+                assert not ahead.answers(grid, cfg, saved, z, old, footprint)
+            # A lost reader: the build solves the pair itself.
+            ahead = local_climate.solve_saved_ahead(grid, cfg, saved, z, land, footprint, readers=readers)
+            readers.close()
+            result, _ = local_climate.solve(grid, cfg, saved, z, edited, land, footprint, ahead=ahead)
+            assert np.isfinite(result.temp_annual).all()
+    finally:
+        readers.close()

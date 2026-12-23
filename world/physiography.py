@@ -180,13 +180,14 @@ def _label(grid, mask):
     wrapped both ways ``label_components`` joins the north and south edges
     as well, so a region round a doughnut's tube is one."""
     if _seam(grid):
-        return label_components(grid, mask)
+        return label_components(grid, mask, describe=False)
     from .planar_grid import PlanarGrid
     mask = np.asarray(mask, dtype=bool)
     h, w = mask.shape
     padded = np.zeros((h, w + 1), dtype=bool)
     padded[:, :w] = mask
-    labels, components = label_components(PlanarGrid(w + 1, h, grid.cell_km, edge="sea"), padded)
+    labels, components = label_components(PlanarGrid(w + 1, h, grid.cell_km, edge="sea"), padded,
+                                          describe=False)
     return labels[:, :w], components
 
 
@@ -474,10 +475,28 @@ def _held_labels(grid, held: Mapping[str, Any], land: np.ndarray,
 
 
 def _dominant(values: np.ndarray) -> Optional[int]:
+    """The commonest of these class numbers, the lowest of a tie."""
     if values.size == 0:
         return None
-    unique, counts = np.unique(values, return_counts=True)
-    return int(unique[int(np.argmax(counts))])
+    lowest = int(values.min())
+    return lowest + int(np.argmax(np.bincount(values - lowest)))
+
+
+def _cells_by_label(labels: np.ndarray):
+    """``cells(label)``: a label's flat cells in raster order, what a boolean
+    mask selects, from one stable sort of the raster."""
+    flat = labels.ravel()
+    ordered = np.argsort(flat, kind="stable")
+    # Where each label begins in it, found for all of them at once: asked one
+    # at a time, every search converted the whole raster to the label's type.
+    lowest = int(flat.min()) if flat.size else 0
+    starts = np.concatenate([[0], np.cumsum(np.bincount(flat - lowest))]) if flat.size else np.zeros(1, int)
+    none = ordered[:0]
+
+    def cells(label):
+        at = int(label) - lowest
+        return ordered[starts[at]:starts[at + 1]] if 0 <= at < len(starts) - 1 else none
+    return cells
 
 
 def _wetland_character(biomes: np.ndarray, cell_area: np.ndarray):
@@ -521,12 +540,7 @@ def _group_small_islands(grid, labels, classes, areas, landmass_map, landmass_ar
     take islands. Returns the labels, the areas and how many islands joined.
     """
     counts = np.bincount(labels[labels >= 0])
-    ordered = np.argsort(labels.ravel(), kind="stable")
-    sorted_labels = labels.ravel()[ordered]
-
-    def cells(identifier):
-        return ordered[np.searchsorted(sorted_labels, identifier, "left"):
-                       np.searchsorted(sorted_labels, identifier, "right")]
+    cells = _cells_by_label(labels)
 
     tiny, dominant = [], {}
     for identifier in areas:
@@ -659,17 +673,10 @@ def build_physiography(grid, elevation, land, *, moisture=None,
         adjacency.setdefault(low, set()).add(high)
         adjacency.setdefault(high, set()).add(low)
 
-    # Each region's cells, in raster order (what a boolean mask selects), from
-    # one stable sort of the labels: a raster comparison per region, and one
-    # per field read, was most of the cost of describing the regions.
-    flat_labels = labels.ravel()
-    by_label = np.argsort(flat_labels, kind="stable")
-    sorted_labels = flat_labels[by_label]
+    # A raster comparison per region, and one per field read, was most of the
+    # cost of describing the regions.
+    cells_of = _cells_by_label(labels)
     width = labels.shape[1]
-
-    def cells_of(region):
-        return by_label[np.searchsorted(sorted_labels, region, "left"):
-                        np.searchsorted(sorted_labels, region, "right")]
 
     def flat(values):
         return np.asarray(values).reshape(-1)
@@ -768,9 +775,9 @@ def build_physiography(grid, elevation, land, *, moisture=None,
                 and sand_sea.reshape(-1)[cells].any()):
             # Only a region holding some of a sand sea has one to describe.
             from .dune_fields import field_summary
-            mask = np.zeros(labels.shape, dtype=bool)
-            mask.reshape(-1)[cells] = True
-            erg = field_summary(dune_type, dune_drift, mask, area, dune_height)
+            erg = field_summary(flat(dune_type)[cells], flat(dune_drift)[cells],
+                                np.ones(cells.shape, dtype=bool), cell_area,
+                                None if dune_height is None else flat(dune_height)[cells])
             if erg is not None:
                 entry["erg"] = erg
                 if (erg["share"] >= ERG_REGION_SHARE

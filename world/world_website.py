@@ -99,6 +99,7 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> 
             "lon": row.get("lon"),
             "slug": slug,
             "search": page["search"],
+            **({"at": row["at"]} if row.get("at") else {}),
         })
 
     # Author lore entries (structured magic systems, pantheons, org charts, notes).
@@ -668,8 +669,8 @@ _SITE_JS = """\
 })();
 """
 
-_MAP_VIEWER_JS = r"""\
-'use strict';
+# Raw, so no line continuation after the quotes: the page would open on a "\".
+_MAP_VIEWER_JS = r"""'use strict';
 (() => {
   const data = (globalThis.cartovoxSite || {}).map;
   const map = document.getElementById('map');
@@ -697,17 +698,23 @@ _MAP_VIEWER_JS = r"""\
     }
   }
   const limit = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  // Where a place stands on the map, as fractions of it.
+  const placed = place => place.at || [(place.lon + 180) / 360, (90 - place.lat) / 180];
   function transform() {
-    const width = map.clientWidth * scale;
-    const height = width / 2;
+    // A region's map keeps its own shape and is fitted whole into the page.
+    const shape = data.levels ? data.levels[data.maxLevel].width / data.levels[data.maxLevel].height : 2;
+    const width = scale * (data.levels ? Math.min(map.clientWidth, map.clientHeight * shape) : map.clientWidth);
+    const height = width / shape;
     return { width, height, left: map.clientWidth / 2 - cx * width, top: map.clientHeight / 2 - cy * height };
   }
   function paint() {
     const { width, height, left, top } = transform();
     if (!width) return;
-    const level = limit(Math.ceil(Math.log2(width * (window.devicePixelRatio || 1) / (2 * data.tileSize))), 0, data.maxLevel);
-    const cols = 2 ** (level + 1), rows = 2 ** level;
-    const span = width / cols;
+    const longer = data.levels ? Math.max(width, height) : width / 2;
+    const level = limit(Math.ceil(Math.log2(longer * (window.devicePixelRatio || 1) / data.tileSize)), 0, data.maxLevel);
+    const sheet = data.levels?.[level];
+    const cols = sheet ? sheet.columns : 2 ** (level + 1), rows = sheet ? sheet.rows : 2 ** level;
+    const span = sheet ? width * data.tileSize / sheet.width : width / cols;
     const keep = new Set();
     for (let y = Math.max(0, Math.floor(-top / span)); y < Math.min(rows, Math.ceil((map.clientHeight - top) / span)); y++) {
       for (let x = Math.max(0, Math.floor(-left / span)); x < Math.min(cols, Math.ceil((map.clientWidth - left) / span)); x++) {
@@ -722,8 +729,8 @@ _MAP_VIEWER_JS = r"""\
           images.set(key, img);
           canvas.append(img);
         }
-        const x0 = Math.round(left + x * span), x1 = Math.round(left + (x + 1) * span);
-        const y0 = Math.round(top + y * span), y1 = Math.round(top + (y + 1) * span);
+        const x0 = Math.round(left + x * span), x1 = Math.round(left + Math.min(width, (x + 1) * span));
+        const y0 = Math.round(top + y * span), y1 = Math.round(top + Math.min(height, (y + 1) * span));
         Object.assign(img.style, { left: x0 + 'px', top: y0 + 'px', width: (x1 - x0) + 'px', height: (y1 - y0) + 'px' });
       }
     }
@@ -732,15 +739,17 @@ _MAP_VIEWER_JS = r"""\
     const valid = Number.isFinite(chosen?.lon) && Number.isFinite(chosen?.lat);
     pin.hidden = !valid;
     if (valid) {
-      pin.style.left = left + (chosen.lon + 180) / 360 * width + 'px';
-      pin.style.top = top + (90 - chosen.lat) / 180 * height + 'px';
+      pin.style.left = left + placed(chosen)[0] * width + 'px';
+      pin.style.top = top + placed(chosen)[1] * height + 'px';
       pin.textContent = chosen.name;
     }
   }
   function pan(dx, dy) {
     const { width, height } = transform();
-    cx = limit(cx + dx / width, 0.5 / scale, 1 - 0.5 / scale);
-    cy = limit(cy + dy / height, 0.5 / scale, 1 - 0.5 / scale);
+    const room = data.levels ? [Math.min(0.5, map.clientWidth / 2 / width), Math.min(0.5, map.clientHeight / 2 / height)]
+      : [0.5 / scale, 0.5 / scale];
+    cx = limit(cx + dx / width, room[0], 1 - room[0]);
+    cy = limit(cy + dy / height, room[1], 1 - room[1]);
     paint();
   }
   function zoom(factor, x = map.clientWidth / 2, y = map.clientHeight / 2) {
@@ -771,8 +780,7 @@ _MAP_VIEWER_JS = r"""\
     card.hidden = false;
     if (Number.isFinite(chosen.lon) && Number.isFinite(chosen.lat)) {
       scale = Math.max(3, scale);
-      cx = (chosen.lon + 180) / 360;
-      cy = (90 - chosen.lat) / 180;
+      [cx, cy] = placed(chosen);
     }
     pan(0, 0);
   }
@@ -870,7 +878,14 @@ def build(world_dir: str, *, players: bool = False, campaign_id: Optional[str] =
     categories = sorted({p["kind_label"] for p in pages})
     eras = sorted({ev["context"] for ev in timeline if ev.get("context")})
 
-    total_tiles = len(layers) * sum(2 * 4 ** lvl for lvl in range(top + 1))
+    from .region_share import home_map
+    home = home_map(world_dir)
+    levels = home.levels(top) if home is not None else None
+    if levels:
+        top = len(levels) - 1
+        total_tiles = len(layers) * sum(row["columns"] * row["rows"] for row in levels)
+    else:
+        total_tiles = len(layers) * sum(2 * 4 ** lvl for lvl in range(top + 1))
     total_steps = total_tiles + len(pages) + 6
     done_steps = 0
 
@@ -896,6 +911,7 @@ def build(world_dir: str, *, players: bool = False, campaign_id: Optional[str] =
             "suffix": suffix,
             "maxLevel": top,
             "tileSize": map_tiles.TILE_SIZE,
+            **({"levels": levels} if levels else {}),
         },
     }
     encoded_data = json.dumps(site_data, ensure_ascii=True).replace("<", "\\u003c")
@@ -1043,7 +1059,8 @@ def build(world_dir: str, *, players: bool = False, campaign_id: Optional[str] =
                     theme=chosen_theme, lang=lang, body=article_body, root="../"))
                 tick("wiki")
 
-            for name, body in owm.tile_files(world_dir, layers, top, fog, radius, suffix):
+            for name, body in (owm.tile_files(world_dir, layers, top, fog, radius, suffix) if home is None
+                               else home.tiles(layers, top, campaign, suffix)):
                 archive.writestr(name, body, ZIP_STORED)
                 tick("tiles")
 

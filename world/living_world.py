@@ -150,8 +150,14 @@ class Facts:
         self.radius_km = float((summary.get("planet") or {}).get("radius_km") or config.get("radius_km") or 6371.0)
         self.calendar = world_calendar(world_dir)
         self.year_days = float((self.calendar or {}).get("year", {}).get("days") or 365.0)
+        # A region world's campaign is played in its region: its towns are the
+        # region's own, never those of the planet it lies on.
+        from .region_worlds import home_towns, window_test
+        region = home_towns(world_dir)
+        self.region = region is not None
+        inside = window_test(world_dir) if self.region else None
         # The news search's own towns (world/travel_reach.py), read once for both.
-        self.places = list(kept_places(world_dir)["places"])
+        self.places = region if region is not None else list(kept_places(world_dir)["places"])
         self.by_id = {row["id"]: row for row in self.places}
         self.lats = np.array([row["lat"] for row in self.places], dtype=float)
         self.lons = np.array([row["lon"] for row in self.places], dtype=float)
@@ -162,7 +168,14 @@ class Facts:
                        if isinstance(row, Mapping) and row.get("id")}
         self.realm_towns: Dict[str, List[str]] = {}
         self.realm_of: Dict[str, str] = {}
-        for realm_id, rows in (lore.get("realm_settlements") or {}).items():
+        if self.region:
+            held = {row["realm_id"]: row["realm"] for row in self.places if row["realm_id"]}
+            self.realms = {key: self.realms.get(key) or name or key for key, name in held.items()}
+            for row in self.places:
+                if row["realm_id"]:
+                    self.realm_towns.setdefault(row["realm_id"], []).append(row["id"])
+                    self.realm_of[row["id"]] = row["realm_id"]
+        for realm_id, rows in ({} if self.region else lore.get("realm_settlements") or {}).items():
             ids = [str(row.get("id")) for row in rows or [] if isinstance(row, Mapping) and row.get("id") in self.by_id]
             self.realm_towns[str(realm_id)] = ids
             for place_id in ids:
@@ -181,12 +194,20 @@ class Facts:
         for row in lore.get("markets") or []:
             if not isinstance(row, Mapping) or not row.get("id") or row.get("lat") is None:
                 continue
+            if self.region and (str(row.get("realm_id") or "") not in self.realms or inside is None
+                                or not inside(row["lat"], row["lon"])):
+                continue
             market = {"id": str(row["id"]), "name": str(row.get("name") or row["id"]),
                       "settlement": str(row.get("settlement") or ""), "realm_id": str(row.get("realm_id") or ""),
                       "port": bool(row.get("port")), "lat": float(row["lat"]), "lon": float(row["lon"])}
             self.markets[market["id"]] = market
             for place_id in [market["settlement"], *[str(town) for town in row.get("towns") or []]]:
                 self.market_of.setdefault(place_id, market["id"])
+        if self.region and self.markets:
+            # The region's towns trade at the nearest market that lies in it.
+            for row in self.places:
+                self.market_of[row["id"]] = min(self.markets.values(), key=lambda market: _km(
+                    row["lat"], row["lon"], [market["lat"]], [market["lon"]], self.radius_km)[0])["id"]
         for market in self.markets.values():
             market.update(self._season(market))
         # The realms that keep a navy, and where its fleets lie in harbour:
@@ -238,6 +259,11 @@ class Facts:
         if hearth:
             return {"harvest_day": float(hearth["harvest_day"]),
                     "growing_days": max(30.0, float(hearth["growing_days"]) * 0.8)}
+        from .calendar_designer import too_cold_for_fields
+        if too_cold_for_fields(self.dir, market["lat"], market["lon"]):
+            # Nothing is sown here, so no harvest comes in or fails and food
+            # costs the same all year.
+            return {"harvest_day": 0.0, "growing_days": 0.0, "fields": False}
         # Fields that grow all year, or a world without a weather year: the
         # harvest comes in at the autumn equinox of the market's hemisphere.
         autumn = self.year_days / 2.0 if market["lat"] >= 0 else 0.0
@@ -278,7 +304,8 @@ class Facts:
 
 def facts(world_dir: str) -> Facts:
     """The world's facts, read once while its saved files stay as they are."""
-    key = _stamp(world_dir, FACT_FILES)
+    from .region_worlds import home_peoples_file
+    key = _stamp(world_dir, (*FACT_FILES, "world.json", *home_peoples_file(world_dir)))
     with _LOCK:
         if key in _FACTS:
             _FACTS.move_to_end(key)
@@ -666,6 +693,9 @@ def harvest(world: Facts, market: Mapping[str, Any], year_index: int, politics: 
     kept = politics.harvests.get((market["id"], year_index))
     if kept is not None and kept[0] is weather:
         return kept[1]
+    if market.get("fields") is False:
+        return {"market": market["id"], "verdict": "good", "why": [],
+                "absolute_day": int(math.floor(year_index * world.year_days))}
     reap = float(market["harvest_day"])
     sow = reap - float(market["growing_days"])
     why: List[Text] = []
@@ -880,6 +910,23 @@ def place_for(world_dir: str, campaign: Mapping[str, Any], place_id: Any = None)
     return world.nearest(float(party["lat"]), float(party["lon"])) if party else None
 
 
+#: Word in a region goes by rider along its roads: this far a day, on roads
+#: this much longer than the straight line.
+REGION_NEWS_KM_DAY = 60.0
+REGION_ROAD_WINDING = 1.3
+
+
+def _region_news(world: Facts, place: Mapping[str, Any], origins: List[str]) -> Dict[str, tuple]:
+    """Days for word to reach a region's town from others of its region."""
+    if not origins:
+        return {}
+    rows = [world.by_id[key] for key in origins if key in world.by_id]
+    away = _km(place["lat"], place["lon"], np.array([row["lat"] for row in rows]),
+               np.array([row["lon"] for row in rows]), world.radius_km)
+    return {row["id"]: (float(km) * REGION_ROAD_WINDING / REGION_NEWS_KM_DAY, "land")
+            for row, km in zip(rows, away)}
+
+
 def heard(world_dir: str, campaign: Mapping[str, Any], place_id: Any = None,
           day: Optional[int] = None) -> Dict[str, Any]:
     """What a town has heard by a campaign day (today by default), newest
@@ -894,7 +941,9 @@ def heard(world_dir: str, campaign: Mapping[str, Any], place_id: Any = None,
         return out
     out["place"] = {key: place.get(key) for key in ("id", "name", "realm", "lat", "lon", "tier")}
     found = [row for row in events(world_dir, campaign, today - LOOKBACK_DAYS, today + LOOKBACK_DAYS // 2)]
-    roads = news_days_to(world_dir, place["id"], sorted({row["place"] for row in found if row["place"] != place["id"]}))
+    elsewhere = sorted({row["place"] for row in found if row["place"] != place["id"]})
+    roads = (_region_news(world, place, elsewhere) if world.region
+             else news_days_to(world_dir, place["id"], elsewhere))
     label = date_label(world_dir, campaign)
     for row in found:
         if row["place"] == place["id"]:
@@ -946,6 +995,8 @@ def _price_moves(world_dir: str, campaign: Mapping[str, Any], market_id: str,
     blockaders = held.blockaders(market, today)
     # Cheapest just after the harvest, dearest just before the next.
     season = 1.0 + SEASON_SWING * (2.0 * min(1.0, since / world.year_days) - 1.0)
+    if market.get("fields") is False:
+        season = 1.0
     crops = HARVEST_PRICE.get(reaped["verdict"], 1.0)
     reasons = {"season": (Text("just after the harvest") if since < world.year_days / 3
                           else Text("before the harvest") if since > 2 * world.year_days / 3 else None),

@@ -129,6 +129,10 @@ def _lake_ids(grid, hyd):
 #: How many of the largest rivers a world names (the rivers whose valleys the
 #: sea drowned are named as well).
 RIVERS_NAMED = 60
+#: And the largest of each of these.
+RANGES_NAMED = 40
+LAKES_NAMED = 40
+DESERTS_NAMED = 20
 
 
 def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
@@ -141,9 +145,14 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
     numbered features and a name never drifts between map and text.
     ``drowned`` is the traced rivers whose valleys the sea drowned
     (world/coastal_forms.drowned_rivers): each is named, however small.
+
+    Only the largest ranges, lakes and deserts are named. The rest are listed
+    under ``spare``, for a rebuild to find a place it already named that has
+    since shrunk past them (world/name_continuity.keep_features).
     """
     area = grid.cell_area_km2
     out = {"landmasses": [], "mountain_ranges": [], "rivers": [], "deserts": []}
+    spare = out["spare"] = {"mountain_ranges": [], "lakes": [], "deserts": []}
 
     def _rc(lat, lon):
         r = int(np.clip((90.0 - lat) / 180.0 * grid.h, 0, grid.h - 1))
@@ -166,14 +175,15 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
     # Named generously: a regional plate frames a range the world sheet never
     # had room for, and an unnamed feature on a regional plate is a hole.
     _, rcomps = label_components(grid, land & (elev > 1800.0), min_area_km2=25000.0)
-    for c in rcomps[:40]:
+    for place, c in enumerate(rcomps):
+        rows = out["mountain_ranges"] if place < RANGES_NAMED else spare["mountain_ranges"]
         r, col = _rc(c["centroid_lat"], c["centroid_lon"])
         # The range's highest cell: its summit, which is named after it
         # (world/names.py name_world).
         cells = np.asarray(c["cells"])
         heights = elev[cells[:, 0], cells[:, 1]]
         top = cells[int(np.argmax(heights))]
-        out["mountain_ranges"].append({
+        rows.append({
             "area_km2": c["area_km2"],
             "centroid_lat": c["centroid_lat"], "centroid_lon": c["centroid_lon"],
             "row": r, "col": col,
@@ -183,7 +193,7 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
         })
 
         if getattr(cfg,"real_earth","") == "observed":
-            out["mountain_ranges"][-1]["_earth_cells"]=c["cells"]
+            rows[-1]["_earth_cells"]=c["cells"]
 
     # Rivers are numbered by their traced rivers' ranks, a river through a
     # lake by its whole basin (world/river_courses.ranked). A traced river
@@ -229,11 +239,12 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
         from world.observed_names import lake_labels
         lake_names = lake_labels()
         survey_ids = {node.id: node.routing["source_index"] for node in hyd.lake_nodes}
-    for c in (kcomps if observed else kcomps[:40]):
+    for place, c in enumerate(kcomps):
+        rows = out["lakes"] if observed or place < LAKES_NAMED else spare["lakes"]
         pts = component_interior_points(c["cells"], land.shape)
         r, col = (pts[0][0], pts[0][1]) if pts else \
             _rc(c["centroid_lat"], c["centroid_lon"])
-        out["lakes"].append({
+        rows.append({
             "area_km2": c["area_km2"],
             "centroid_lat": c["centroid_lat"], "centroid_lon": c["centroid_lon"],
             "row": int(r), "col": int(col), "lake_id": int(c["id"]),
@@ -243,22 +254,23 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
         if observed:
             # The navigation cell belongs to one specific HydroLAKES polygon.
             lake_index = survey_ids[c["id"]]
-            out["lakes"][-1]["source_name"] = lake_names[lake_index]
+            rows[-1]["source_name"] = lake_names[lake_index]
 
     desert_ids = [BIOME_INDEX["hot_desert"], BIOME_INDEX["cold_desert"],
                   BIOME_INDEX["polar_desert"]]
     _, dcomps = label_components(grid, land & np.isin(biome_id, desert_ids),
                                  min_area_km2=60000.0)
-    for c in dcomps[:20]:
+    for place, c in enumerate(dcomps):
+        rows = out["deserts"] if place < DESERTS_NAMED else spare["deserts"]
         r, col = _rc(c["centroid_lat"], c["centroid_lon"])
-        out["deserts"].append({
+        rows.append({
             "area_km2": c["area_km2"],
             "centroid_lat": c["centroid_lat"], "centroid_lon": c["centroid_lon"],
             "row": r, "col": col, "cells": np.asarray(c["cells"], dtype=np.int32),
         })
 
         if getattr(cfg,"real_earth","") == "observed":
-            out["deserts"][-1]["_earth_cells"]=c["cells"]
+            rows[-1]["_earth_cells"]=c["cells"]
 
     # Open-water sites for ocean names: the points furthest from any shore, one
     # per basin, so a name lands in open sea rather than in a bay.

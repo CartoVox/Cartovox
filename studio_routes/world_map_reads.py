@@ -26,7 +26,7 @@ from studio_routes.world_read_common import (
     _integer_query,
 )
 from world.manifest import read_json
-from world.ui_text import Text, error_body
+from world.ui_text import Text, error_body, write_refusal
 from world.windows_safe import replace_file
 
 
@@ -1485,7 +1485,7 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
                     picture = _kept_picture(world_dir, query, hero, ("scaled", 1, None), draw)
                 return _with_satellite_layers(picture, world_dir, query, hero)
         except (OSError, KeyError, ValueError) as exc:
-            return JsonResponse(error_body(Text("The map could not be redrawn: {error}", error=str(exc))), 400)
+            return JsonResponse(error_body(Text("The map could not be redrawn: {error}", error=write_refusal(exc) or str(exc))), 400)
     ensure(world_dir, relative)
     # Any file in the folder is served, including ones that arrived inside an
     # imported project. Under a sandbox an HTML or SVG page runs with no
@@ -1604,7 +1604,7 @@ def get_plate_preview(_world_id: str, world_dir: str, query: Query,
                     if os.path.exists(tmp):
                         os.unlink(tmp)
     except (OSError, ValueError) as exc:
-        return JsonResponse(error_body(Text("Preview could not be built: {error}", error=str(exc))), 500)
+        return JsonResponse(error_body(Text("Preview could not be built: {error}", error=write_refusal(exc) or str(exc))), 500)
     return FileResponse(preview)
 
 

@@ -125,7 +125,11 @@ HARNESS = """
       openExternal: (url, target) => exportEvents.push({ url, target, text: server.chapter.markdown }),
       requestConfirmation: async () => confirmAnswer,
       requestTextInput: async () => 'Typed',
-      announceInteraction: (...args) => announcements.push(args),
+      announceInteraction: (...args) => {
+        const notice = Object.assign(args, { removed: false, remove() { notice.removed = true; } });
+        announcements.push(notice);
+        return notice;
+      },
       setTimeout: (callback, delay) => { timers.push({ callback, delay }); return timers.length; },
       clearTimeout: id => { if (timers[id - 1]) timers[id - 1].cleared = true; },
       now: () => 1000,
@@ -286,10 +290,17 @@ def test_take_theirs_discards_the_draft_and_failed_saves_keep_it():
         const failed = { status: controller.view.status,
                          detail: control('manuscript-status').textContent,
                          draft: JSON.parse(store.get(manuscript.draftKey('w1', 'Book', 'One'))).text };
-        return { theirs, failed };
+        // "Chapter not saved" stood on beside "Saved" once Retry had saved it.
+        const standing = () => announcements.filter(row => !row.removed).map(row => row[1]);
+        const said = [standing()];
+        server.saveStatus = 200;
+        await controller.flush();
+        said.push(standing());
+        return { theirs, failed, said };
     """)
     assert result["theirs"] == {"text": "Theirs", "version": "v9", "status": "saved", "draft": False}
     assert result["failed"] == {"status": "error", "detail": "Save failed", "draft": "Again"}
+    assert result["said"] == [["Chapter not saved"], []]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

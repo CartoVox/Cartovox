@@ -1160,7 +1160,9 @@ function markUnknownPlaces(campaign, features) {
     : named.filter(feature => !campaignFeatureIsVisible(feature, campaign)).length;
   key.hidden = !unknown;
   key.textContent = unknown
-    ? t('Faded places are not known to the players yet: {count} of {total}.', { count: unknown, total: named.length })
+    ? t('Faded places are not known to the players yet: {count} of {total}.', {
+      count: deviceNumber(unknown),
+      total: deviceNumber(named.length) })
     : '';
 }
 
@@ -1972,6 +1974,8 @@ const STARTER_WORDS = {
   voyage: ['Sea voyage', 'A ship out of a port, bound for another across the sea.'],
   oneshot: ['One-shot', 'A single evening near one of the world’s places of power.'],
 };
+// Quarters told by light, in a world that keeps one warmth all year (world/author_seasons.py).
+const STARTER_LIGHT = { spring: 'lengthening days', summer: 'light season', autumn: 'shortening days', winter: 'dark season' };
 const STARTER_SEASONS = { spring: 'spring', summer: 'summer', autumn: 'autumn', winter: 'winter' };
 let campaignStarters = { worldId: null, rows: null, error: '', pending: null };
 
@@ -2128,7 +2132,7 @@ function starterCard(row, deviceWidth) {
   const where = row.start.realm
     ? t('Starts at {town}, {realm}', { town: row.start.name, realm: row.start.realm })
     : t('Starts at {town}', { town: row.start.name });
-  const season = t(STARTER_SEASONS[row.season] || row.season);
+  const season = t((row.by_light ? STARTER_LIGHT : STARTER_SEASONS)[row.season] || row.season);
   const when = row.date
     ? t('First day: {date} in the {calendar}, {season}', {
       date: say(row.i18n?.date, row.date), calendar: say(row.i18n?.calendar_name, row.calendar_name), season })

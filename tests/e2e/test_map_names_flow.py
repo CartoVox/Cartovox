@@ -68,6 +68,61 @@ def test_the_world_map_letters_its_seas_and_lands_and_the_switch_hides_them(atla
     page.wait_for_function(SHOWN, timeout=60_000)
 
 
+def test_a_world_drawn_from_new_ground_reads_its_names_again(atlas_page):
+    """A Quick build opens as a Sketch and is redrawn when it is finer. The
+    sheet changed under the Sketch's names, which stayed out at sea."""
+    page = atlas_page.page
+    _name_the_fixture(atlas_page.server.world_dir)
+    atlas_page.open_fixture_world()
+    page.wait_for_function(SHOWN, timeout=60_000)
+    page.wait_for_function("/world_revision=/.test(document.getElementById('active-map-img').src)")
+    path = atlas_page.server.world_dir / "world_summary.json"
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    summary["names"]["continents"] = {"L1": "Refinedmark", "L2": "Finerholm"}
+    path.write_text(json.dumps(summary), encoding="utf-8")
+    # The refined world's catalogue, as the publication strip reads it.
+    page.evaluate("""() => {
+      const image = document.getElementById('active-map-img');
+      image.src = image.src.replace(/world_revision=[^&]+/, 'world_revision=refined');
+    }""")
+    page.wait_for_function("""() => /Refinedmark|Finerholm/i.test(
+      document.getElementById('map-name-layer').textContent)""", timeout=30_000)
+    assert "WESTMARK" not in page.locator("#map-name-layer").text_content().upper()
+
+
+def test_letters_are_neither_crowded_nor_dropped(atlas_page):
+    """A capital's bold face is wider than the placement's estimate: its
+    letters were pushed over one another ("Namimachi" could not be read)."""
+    page = atlas_page.page
+    _name_the_fixture(atlas_page.server.world_dir)
+    style = {"tracking_em": 0.0, "upper": False}
+
+    def answer(route):
+        body = route.fetch().json()
+        body["labels"] = [
+            {"id": "place:C1", "text": "Namimachi", "kind": "place", "class": "capital", "rank": 1,
+             "priority": 70, "at": [0.4, 0.5], "offset_px": [6.5, -4.9], "align": "lm", "mark": True,
+             "style": {**style, "size_px": 14.0, "bold": True, "italic": False}},
+            {"id": "sea:1", "text": "Mammwen Sea", "kind": "sea", "rank": 2, "priority": 60,
+             "at": [0.7, 0.4], "slide_px": [0, 0],
+             "style": {**style, "size_px": 14.0, "bold": False, "italic": True}},
+        ]
+        route.fulfill(json=body)
+
+    page.route("**/map-names?z=*", answer)
+    atlas_page.open_fixture_world()
+    page.wait_for_function("document.getElementById('map-name-layer')?.dataset.count === '2'", timeout=60_000)
+    page.evaluate("document.fonts.ready")
+    rows = page.evaluate("""() => [...document.querySelectorAll('#map-name-layer textPath')].map(path => {
+      const set = Number(path.getAttribute('textLength'));
+      path.removeAttribute('textLength');
+      return [path.textContent, set, path.getComputedTextLength()];
+    })""")
+    assert len(rows) == 2
+    for text, width, needed in rows:
+        assert width >= needed * 0.97, (text, width, needed)
+
+
 def test_fit_keeps_existing_names_until_the_fit_band_is_ready(atlas_page):
     page = atlas_page.page
     _name_the_fixture(atlas_page.server.world_dir)
@@ -117,3 +172,41 @@ def test_fit_keeps_existing_names_until_the_fit_band_is_ready(atlas_page):
         page.unroute(match)
     page.wait_for_function("""band => Number(document.getElementById('map-name-layer')?.dataset.zoom) === band
       && Number(document.getElementById('map-name-layer')?.dataset.count) > 0""", arg=fit_band)
+
+
+@pytest.mark.viewports("desktop", reason="one saved picture, whatever the window")
+def test_the_saved_map_picture_holds_the_names_on_the_map(atlas_page):
+    """"Current map image" saves the map as shown, and left every name out."""
+    page = atlas_page.page
+    _name_the_fixture(atlas_page.server.world_dir)
+    atlas_page.open_fixture_world()
+    page.wait_for_function(SHOWN, timeout=60_000)
+    save = """async () => {
+      let saved = null;
+      const real = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function (...rest) {
+        const data = this.getContext('2d').getImageData(0, 0, this.width, this.height).data;
+        saved = Uint32Array.from({length: data.length / 4}, (_, i) =>
+          data[4 * i] | data[4 * i + 1] << 8 | data[4 * i + 2] << 16);
+        return real.apply(this, rest);
+      };
+      const names = window.AtlasMapNames.instance;
+      const before = document.querySelectorAll('.map-name-layer').length;
+      const picture = window.AtlasMapViewPicture.create({document, window, state,
+        currentMapView: () => state.mapCatalog.find(row => row.id === state.activeLayer),
+        geometry: window.AtlasMapGeometry, projection: window.AtlasMapProjection,
+        density: window.AtlasMapDensity, names: () => names});
+      const withNames = await picture.save(); const lettered = saved;
+      names.setEnabled(false);
+      const plain = await picture.save(); const bare = saved;
+      names.setEnabled(true);
+      HTMLCanvasElement.prototype.toBlob = real;
+      return {named: withNames.overlays, plain: plain.overlays,
+        inked: lettered.reduce((sum, value, i) => sum + (value !== bare[i]), 0),
+        left: document.querySelectorAll('.map-name-layer').length - before};
+    }"""
+    found = page.evaluate(save)
+    assert "map-name-layer" in found["named"] and "map-name-layer" not in found["plain"]
+    # The fixture's own sheet is 144 pixels wide.
+    assert found["inked"] > 40
+    assert found["left"] == 0

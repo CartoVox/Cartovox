@@ -80,6 +80,12 @@ SEASON_WORDS = {
     "summer": ("sun", "gold", "fire", "light", "bright", "noon"),
     "autumn": ("storm", "wind", "red", "ash", "oak", "dusk"),
 }
+#: The quarter a world without summers or winters names otherwise: light and
+#: cold where summer brings no warmth, dark and mild where winter no frost.
+HELD_WORDS = {
+    ("winter", "summer"): ("light", "bright", "sun", "ice", "snow", "dawn"),
+    ("summer", "winter"): ("dark", "night", "rain", "wind", "dusk", "ash"),
+}
 #: What each weekday is named for, in order.
 WEEKDAY_WORDS = ("sun", "moon", "fire", "water", "stone", "wind", "star", "tree",
                  "iron", "gold", "sky", "night")
@@ -518,6 +524,10 @@ def _faiths(world_dir: str, culture: Mapping[str, Any]) -> List[Dict[str, str]]:
     return out
 
 
+#: Crops grow in weather this warm: the line the agricultural calendar reads.
+FIELD_WARMTH_C = 10.0
+
+
 def hearth_seasons(world_dir: str, lat: Optional[float], lon: Optional[float],
                    world_cal: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     """When the hearth's fields are sown and reaped, from its weather year.
@@ -549,7 +559,7 @@ def hearth_seasons(world_dir: str, lat: Optional[float], lon: Optional[float],
         else:
             days.append(day_for_solar_longitude(longitude, length, year.orbit["orbital_eccentricity"],
                                                 year.orbit["periapsis_phase_deg"]))
-        warm.append(_blend_at(year, "temperature", phase, row, col) >= 10.0)
+        warm.append(_blend_at(year, "temperature", phase, row, col) >= FIELD_WARMTH_C)
         wet.append(_blend_at(year, "precip_raw", phase, row, col) / reference >= 0.04)
     growing = [a and b for a, b in zip(warm, wet)]
     if not any(growing):
@@ -576,6 +586,22 @@ def hearth_seasons(world_dir: str, lat: Optional[float], lon: Optional[float],
     span = best / samples * length
     return {"sowing_day": round(sow % length, 2), "harvest_day": round((sow + 0.8 * span) % length, 2),
             "growing_days": round(span, 1)}
+
+
+def too_cold_for_fields(world_dir: str, lat: Any, lon: Any) -> bool:
+    """Whether no part of the weather year reaches the farming line at a place:
+    its people sow and reap nothing, so no harvest feast, moon or failure is
+    told of them. False when the world kept no weather year."""
+    from .weather_route import _blend_at, _cell
+    from .weather_year import load_year
+    if lat is None or lon is None:
+        return False
+    try:
+        year = load_year(world_dir)
+        row, col = _cell(year, float(lat), float(lon))
+        return all(_blend_at(year, "temperature", step / 24.0, row, col) < FIELD_WARMTH_C for step in range(24))
+    except Exception:  # noqa: BLE001 - as hearth_seasons, a refinement
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -606,7 +632,8 @@ def generate(world_dir: str, culture: Mapping[str, Any],
                 season = SOUTHERN[season]
             # A sheet's sun has no hemispheres. Its cultures can divide
             # the year without attributing a globe's seasons to their home.
-            words = SEASON_WORDS[season] if season else WEEKDAY_WORDS
+            words = (HELD_WORDS.get((world_cal.get("seasons_held"), season)) or SEASON_WORDS[season]
+                     if season else WEEKDAY_WORDS)
             word = words[(seen.get(season, 0) + turn) % len(words)]
             seen[season] = seen.get(season, 0) + 1
             parts = [word, "moon"] if shape["lunar"] else [word, "time"]
@@ -695,6 +722,7 @@ def foundings(world_dir: str, culture: Mapping[str, Any],
 
 def _generated_festivals(world_dir, culture, world_cal, namer, southern, hearth):
     year = float(world_cal["year"]["days"])
+    by_light = bool(world_cal.get("seasons_by_light"))
     rows = []
 
     def add(kind, day, words, fallback, notes="", recurrence="yearly", others=(), **extra):
@@ -716,15 +744,18 @@ def _generated_festivals(world_dir, culture, world_cal, namer, southern, hearth)
              "winter_solstice": ("summer_solstice" if southern else "winter_solstice"),
              "autumn_equinox": ("spring_equinox" if southern else "autumn_equinox")}
     if "summer_solstice" in marks:
-        add("solstice", marks[local["summer_solstice"]], ["sun", "high"], "Midsummer",
+        add("solstice", marks[local["summer_solstice"]], ["sun", "high"], "High Sun" if by_light else "Midsummer",
             Text("The longest day at the hearth."), others=(["sun"], ["noon"]))
         add("solstice", marks[local["winter_solstice"]], ["night", "fire"], "Midwinter",
             Text("The shortest day at the hearth."), others=(["night"], ["dark"]))
     if "autumn_equinox" in marks:
         add("equinox", marks[local["autumn_equinox"]], ["dusk", "gold"], "Even Night",
-            Text("Day and night are even as the year turns cold."), others=(["dusk"], ["evening"]))
+            Text("Day and night are even as the days shorten.") if by_light
+            else Text("Day and night are even as the year turns cold."), others=(["dusk"], ["evening"]))
     month = world_cal.get("month")
-    harvest_day = hearth["harvest_day"] if hearth else marks.get(local["autumn_equinox"])
+    harvest_day = (hearth["harvest_day"] if hearth
+                   else None if too_cold_for_fields(world_dir, culture.get("lat"), culture.get("lon"))
+                   else marks.get(local["autumn_equinox"]))
     if month and harvest_day is not None:
         synodic = float(month["synodic_days"])
         full = (math.floor((harvest_day - synodic / 2) / synodic + 0.5) + 0.5) * synodic
@@ -958,7 +989,8 @@ def list_calendars(world_dir: str) -> Dict[str, Any]:
     return {"schema_version": SCHEMA_VERSION, "calendars": out,
             "world": {"summary": describe(world_cal), "year_days": world_cal["year"]["days"],
                       "month": world_cal.get("month"), "week": world_cal.get("week"),
-                      "marks": world_cal.get("marks")},
+                      "marks": world_cal.get("marks"),
+                      **({"by_light": True} if world_cal.get("seasons_by_light") else {})},
             "kinds": list(FESTIVAL_KINDS), "rules": list(RULES)}
 
 

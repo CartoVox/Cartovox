@@ -144,6 +144,14 @@ def test_quick_opens_sketch_then_updates_the_same_map(atlas_page):
           && (view.url !== url || view.resolution?.tiles?.revision !== revision)
           && state.activeWorldData.notes === 'Written while refining';
     }""", first)
+    # The names are the refined world's, not the Sketch's on finer ground.
+    page.wait_for_function("""async () => {
+        const layer = document.getElementById('map-name-layer');
+        const read = await (await fetch(`/api/worlds/${state.activeWorldId}/map-names?z=${layer.dataset.zoom}`)).json();
+        const known = new Set(read.labels.map(label => label.text.toUpperCase()));
+        const drawn = [...layer.querySelectorAll('g.map-name')].map(name => name.textContent.toUpperCase());
+        return drawn.length > 0 && drawn.every(name => known.has(name));
+    }""", timeout=30_000)
 
 
 @pytest.mark.viewports("desktop", "minimum", reason="Keep Sketch must stay reachable in the smallest window")
@@ -170,6 +178,13 @@ def test_stop_refinement_keeps_the_map(atlas_page, monkeypatch):
     expect(strip).to_contain_text('Voll' if german else 'Full')
     expect(strip).to_contain_text('43')
     assert strip.evaluate('el => el.scrollWidth <= el.clientWidth')
+    # The strip lies beside the rail, as a build's dock does: it covered Help.
+    assert page.evaluate("""() => {
+      const strip = document.getElementById('publication-strip').getBoundingClientRect();
+      return [...document.querySelectorAll('.app-header .header-actions button')].filter(button => {
+        const box = button.getBoundingClientRect();
+        return box.width && box.bottom > strip.top && box.right > strip.left; }).map(button => button.innerText);
+    }""") == []
     world = page.evaluate('state.activeWorldId')
     strip.get_by_role('button', name='Skizze behalten' if german else 'Keep Sketch').click()
     expect(strip).to_be_hidden()

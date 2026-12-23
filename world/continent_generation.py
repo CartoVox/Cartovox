@@ -620,7 +620,11 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     release_freed_blocks()
     timings["geology"] = round(time.perf_counter() - clock, 4)
     clock = time.perf_counter()
-    climate = tile_climate(window, crop, ground, cfg, season_samples=task["season_samples"],
+    shore = crop
+    if task.get("drawing"):
+        from .earth_region_ground import shore_climate
+        shore = shore_climate(crop, task["drawing"], cfg)
+    climate = tile_climate(window, shore, ground, cfg, season_samples=task["season_samples"],
                            weights=task["season_weights"])
     release_freed_blocks()
     timings["climate"] = round(time.perf_counter() - clock, 4)
@@ -664,7 +668,7 @@ def _run_water(task, window, crop, owned, cfg, started, timings) -> Dict[str, An
                         corridor_seed=task["seed"],
                         order_fit=water["order_fit"], deltas=water["deltas"],
                         weights=task["season_weights"], samples=task["season_samples"],
-                        timings=timings, kept=kept)
+                        timings=timings, kept=kept, earth=task.get("drawing"))
     if task.get("lasso_scope") and os.path.isfile(task["path"]):
         from .coast_lasso import mask_on
         # Water still reroutes on the edited coast. Channel incision outside
@@ -679,13 +683,10 @@ def _run_water(task, window, crop, owned, cfg, started, timings) -> Dict[str, An
             keep = ~editable & owned & previous["owned"]
             result["elevation"][keep] = previous["elevation"][keep]
     if task.get("drawing"):
-        # A region's drawn rivers run where the author drew them.
-        from .region_drawing import tile_rivers
-        drawn = tile_rivers(task["drawing"], window)
-        if drawn is not None:
-            result["is_river"] = np.asarray(result["is_river"], dtype=bool) | (
-                drawn & np.asarray(ground["land"], dtype=bool)
-                & ~np.asarray(result["sealed_runoff_mask"], dtype=bool))
+        # A region's drawn rivers and lakes are where the author drew them.
+        from .region_drawing import hold_water
+        hold_water(result, task["drawing"], window, ground["land"],
+                   float(getattr(cfg, "sea_level_m", 0.0)))
     arrays = {"owned": owned,
               "window": np.array([window.row0, window.row1, window.col0, window.col1,
                                   window.factor], dtype=np.int64)}

@@ -1545,6 +1545,9 @@ class Climate:
             # the calibrated equator-to-pole profile.
             self._locked_offset_c = fixed_offset
             base = self._profile(q_ann)
+        held_level = self._held_season_level(phases, q_stack, orbital_weights)
+        if held_level is not None:
+            base = base + held_level
         pre_ice = (base + fixed_offset
                    - self.elev_km * cfg.lapse_rate_c_per_km)
 
@@ -1874,8 +1877,40 @@ class Climate:
         (``orbit.seasonal_response``).
         """
         cfg = self.cfg
-        return seasonal_response(
+        kept = seasonal_response(
             share, float(cfg.year_length_days) * float(cfg.day_length_hours))
+        # The author's own seasons (world/author_seasons.py).
+        strength = float(getattr(cfg, "season_strength", 1.0))
+        return kept if strength == 1.0 else kept * strength
+
+    def _held_season_level(self, phases, q_stack, orbital_weights):
+        """How far the year's level moves, kelvin, when the author holds the
+        year at its winter or its summer (world/author_seasons.py): the share
+        of the swing taken away, from the yearly mean to the held end of each
+        place's own year. None when nothing is held."""
+        from .author_seasons import choice
+        cfg = self.cfg
+        strength, hold = choice(cfg)
+        if strength == 1.0 or hold == "year" or self.locked is not None:
+            return None
+        stack = np.stack([self._profile(q) for q in q_stack])
+        swing = stack - np.tensordot(orbital_weights, stack, axes=(0, 0))
+        most = cfg.max_seasonal_swing_c
+        if hold == "winter":
+            end = np.clip(swing.min(axis=0), -most, 0.0)
+            inland = self.continentality
+        else:
+            end = np.clip(swing.max(axis=0), 0.0, most)
+            high_lat = smoothstep(
+                float(cfg.hadley_edge_deg) + SUMMER_CONTINENTALITY_LAT_DEG[0],
+                float(cfg.hadley_edge_deg) + SUMMER_CONTINENTALITY_LAT_DEG[1],
+                np.abs(self.belt_lat_deg))
+            inland = self.continentality * (1.0 - (1.0 - SUMMER_CONTINENTALITY_SHARE) * high_lat)
+        kept = seasonal_response(
+            np.where(self.ocean, self._sea_kept_share(),
+                     cfg.land_thermal_damping * (1.0 + cfg.continentality_gain * inland)),
+            float(cfg.year_length_days) * float(cfg.day_length_hours))
+        return (1.0 - strength) * end * kept
 
     def _thermal_damping(self):
         cfg = self.cfg
@@ -2974,6 +3009,47 @@ class Climate:
             self._annual_base - cfg.ice_albedo_cooling_c * self.ice_fraction + fixed,
             passes=4, weight=0.4)
         self._winter_damp = None
+
+    def _land_ice_of_held_seasons(self, phases, circulation_sst, wind):
+        """The land's ice where the author chose the seasons
+        (world/author_seasons.py), from the warm season the ground really
+        has; returns the damping that ice gives.
+
+        ``_precompute_annual`` reads the ice from the sun's own summer, which
+        the sea warms little. A year held at its winter is a winter all the
+        year, and a winter coast is warmed by its currents and the sea's wind
+        by several degrees: read without them, Denmark's 5 °C year carried an
+        ice sheet whose cold then made one. So the warm season is taken here
+        with the currents and the wind in it, on ground bare of ice."""
+        cfg, g = self.cfg, self.g
+        if self.locked is not None or float(cfg.target_ice_fraction) >= 0.0 or not np.any(self.land):
+            return self._thermal_damping()
+        from .ice_sheets import ice_sheet_thickness
+        fixed = (self.radiative_temperature_offset_c + self.pressure_temperature_offset_c
+                 + self.greenhouse_temperature_offset_c)
+
+        def lay(ice):
+            self.ice_fraction = np.where(self.land, ice, self.ice_fraction)
+            self.ice_thickness_m = ice_sheet_thickness(g, cfg, self.elev, self.ice_fraction, self.land)
+            self.surface_km = self.elev_km + self.ice_thickness_m / 1000.0
+            self._annual_mean_raw = g.smooth(
+                self._annual_base - cfg.ice_albedo_cooling_c * self.ice_fraction + fixed,
+                passes=4, weight=0.4)
+            self._winter_damp = None
+            return self._thermal_damping()
+
+        damping = lay(0.0)
+        warmest = None
+        for ph in phases:
+            t = self.base_temperature(self.declination(ph), ph, _damping=damping)
+            t = self._smooth_air_temperature(self._warm_maritime_air(
+                physical_temperature_c(t + circulation_sst), *wind(ph)))
+            warmest = t if warmest is None else np.maximum(warmest, t)
+        hold = float(cfg.ice_sheet_hold_c)
+        damping = lay(smoothstep(LAND_ICE_WARM_SEASON_C[0] + hold,
+                                 LAND_ICE_WARM_SEASON_C[1] + hold, warmest))
+        self.realized_ice_fraction = float(np.average(self.ice_fraction, weights=g.cell_area_km2))
+        return damping
 
     def _warm_maritime_air(self, temp, u, v):
         """Carry warmer air off ice-free seas onshore onto windward lowlands
@@ -5048,6 +5124,12 @@ class Climate:
             frac = q - i0
             return (u_list[i0] * (1.0 - frac) + u_list[i1] * frac,
                     v_list[i0] * (1.0 - frac) + v_list[i1] * frac)
+
+        from .author_seasons import changed as own_seasons
+        if own_seasons(cfg) and self._held_ice_offset_c is None:
+            damping = self._land_ice_of_held_seasons(
+                phases, circulation_sst,
+                lambda ph: wind_at_phase(ph, maritime_u, maritime_v))
 
         # Pass 2: the real seasons.
         #
