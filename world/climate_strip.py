@@ -29,6 +29,13 @@ from .moisture_transport import eddy_offsets
 from .sphere import Grid
 
 
+#: The strip's least margin on each side of the window, as a share of the
+#: circle (40 degrees). Near the equator a range is seen over few columns, and
+#: closing so narrow a strip bent its winds: an edit's rain there was off by
+#: as much as the edit moved it. Past this width little more is gained.
+LEAST_MARGIN_SHARE = 1.0 / 9.0
+
+
 class _StripClimate(Climate):
     def __init__(self, strip, cfg, elevation, land, clim, sea_distance_km=None):
         sea_distance_km = clim.dist_to_sea if sea_distance_km is None else sea_distance_km
@@ -64,10 +71,12 @@ def strip_around(grid, cfg, clim, window):
     reach = max(max(BLOCKING_LOOKAHEAD_KM), max(LEE_DESCENT_LOOKBACK_KM))
     margin = max(math.ceil(reach / cell_km) + 1,
                  moisture_margin(grid, eddy_offsets(grid, cfg.eddy_length_km)))
+    widest = (2 * grid.w) // 3
+    if c1 - c0 + 2 * margin > widest or r0 == 0 or r1 == grid.h:
+        return None
+    margin = max(margin, min(round(LEAST_MARGIN_SHARE * grid.w), (widest - (c1 - c0)) // 2))
     width = c1 - c0 + 2 * margin
     width += width % 2
-    if width > (2 * grid.w) // 3 or r0 == 0 or r1 == grid.h:
-        return None
     cols = (c0 - margin + np.arange(width)) % grid.w
     return Crop(grid, 0, grid.h, cols), ClimateWindow(window.rows, (margin, margin + c1 - c0))
 

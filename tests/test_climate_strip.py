@@ -65,7 +65,11 @@ def test_polar_wide_fixed_sun_and_missing_distance_keep_global_drivers():
     # the strip; closing it would move the zonal mean too far from the world.
     medium = climate_strip.strip_around(g, cfg, saved, ClimateWindow((50, 60), (1, 120)))
     assert medium is not None and medium[0].grid.w < g.w
+    # Never narrower than 40 degrees each side of the window, however few
+    # columns a range is seen over there.
     w = ClimateWindow((50, 60), (1, 6))
+    narrow, inner = climate_strip.strip_around(g, cfg, saved, w)
+    assert inner.cols[0] >= g.w // 9 and narrow.grid.w - inner.cols[1] >= g.w // 9
     assert climate_strip.strip_around(g, cfg, SimpleNamespace(), w) is None
     assert climate_strip.strip_around(g, replace(cfg, illumination_mode="fixed"), saved, w) is None
 
