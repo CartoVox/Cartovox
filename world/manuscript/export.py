@@ -49,8 +49,28 @@ _NOTE_RE = re.compile(r"<!-- /?atlas:note(?: id=[A-Za-z0-9_-]+)? -->")
 #: stands and `[^1]: …` on a line of its own. Word gets a real footnote back.
 _FOOTNOTE_DEF_RE = re.compile(r"^\s*\[\^([^\]\s]+)\]:\s*(.*)$")
 
-_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
+#: The editor writes a block of code between lines of backticks. ``~~~`` is a
+#: writer's scene break, not one of Markdown's fences.
+_FENCE_RE = re.compile(r"^\s*(`{3,})")
 LAYOUT_RE = re.compile(r"<!-- atlas:layout align=(left|center|right|justify|inherit) indent=([0-4])(?: style=(plain|first|verse|letter|epigraph))? -->")
+
+
+def _code_lines(lines: list[str]) -> dict[int, str]:
+    """The lines of a chapter's code blocks by number: ``open``, ``code`` or
+    ``close``. A block that is never closed is prose, or the rest
+    of the chapter would be printed as code."""
+    out: dict[int, str] = {}
+    at = 0
+    while at < len(lines):
+        opened = _FENCE_RE.match(lines[at])
+        end = next((index for index in range(at + 1, len(lines)) if (closing := _FENCE_RE.match(lines[index]))
+                    and closing[1].startswith(opened[1])), None) if opened else None
+        if end is not None:
+            out.update(dict.fromkeys(range(at + 1, end), "code"))
+            out[at], out[end] = "open", "close"
+            at = end
+        at += 1
+    return out
 
 
 def _portable(text: str) -> str:
@@ -527,13 +547,13 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         source = re.sub(r"!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", lambda m: "\n" + m[0] + "\n",
                         join_breaks(page["markdown"]))
         open_lists: dict[int, tuple[str, int]] = {}
-        fence = ""
-        for line in source.splitlines():
-            mark_line = _FENCE_RE.match(line)
-            if mark_line and (not fence or mark_line[1].startswith(fence)):
-                fence = "" if fence else mark_line[1]; continue
-            if fence:
-                body.append(f'<w:p><w:pPr><w:ind w:left="480"/></w:pPr>{docx_run(line, code=True)}</w:p>'); continue
+        lines = source.splitlines()
+        coded = _code_lines(lines)
+        for number, line in enumerate(lines):
+            if number in coded:
+                if coded[number] == "code":
+                    body.append(f'<w:p><w:pPr><w:ind w:left="480"/></w:pPr>{docx_run(line, code=True)}</w:p>')
+                continue
             hint = LAYOUT_RE.fullmatch(line.strip())
             if hint:
                 layout = hint[1], int(hint[2]), hint[3] or ""; continue
@@ -1025,20 +1045,18 @@ def _chapter_html(markdown: str, image_prefix: str,
         first = False
 
     source = re.sub(r"!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", lambda m: "\n" + m[0] + "\n", markdown)
-    code: list[str] | None = None
-    fence = ""
-    for raw in source.splitlines():
+    lines = source.splitlines()
+    coded, code = _code_lines(lines), []
+    for number, raw in enumerate(lines):
         line = raw.rstrip()
         stripped = line.strip()
-        mark_line = _FENCE_RE.match(line)
-        if mark_line and (not fence or mark_line[1].startswith(fence)):
+        if number in coded:
             flush_paragraph(); close_list()
-            if fence:
-                parts.append("<pre><code>" + html.escape("\n".join(code or []), quote=False) + "</code></pre>")
-            fence, code = ("" if fence else mark_line[1]), []
-            continue
-        if fence:
-            code.append(raw)
+            if coded[number] == "code":
+                code.append(raw)
+            elif coded[number] == "close":
+                parts.append("<pre><code>" + html.escape("\n".join(code), quote=False) + "</code></pre>")
+                code = []
             continue
         hint = LAYOUT_RE.fullmatch(stripped)
         if hint:
@@ -1099,8 +1117,6 @@ def _chapter_html(markdown: str, image_prefix: str,
             close_list()
         paragraph.append(stripped)
     flush_paragraph(); close_list()
-    if fence:
-        parts.append("<pre><code>" + html.escape("\n".join(code or []), quote=False) + "</code></pre>")
     if notes and notes_as == "epub":
         # One aside per note: a reading app shows it as a pop-up from its
         # reference and leaves it out of the running text.
