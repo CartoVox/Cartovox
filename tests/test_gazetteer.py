@@ -1415,3 +1415,40 @@ def test_a_world_whose_sun_never_moves_is_given_no_seasons(world: Path):
     assert _facts(page, "planet")["Tilt"]["value"] == "24.5° — no seasons, as the sun never moves in the sky"
     sky = _facts(page, "sky")
     assert sky["A year"]["value"] == "1 local day" and "Sun at noon" not in sky
+
+
+def test_a_place_under_a_sun_that_never_moves_has_one_year_and_no_summer(world: Path):
+    """Its page listed a spring and an autumn of the same warmth and light,
+    a river "highest in high summer" by the solver's rounding, and leaf-fall."""
+    from world.gazetteer import _World, _climate_sections, _seasons, _senses
+    path = world / "world_config.json"
+    config = json.loads(path.read_text()) if path.is_file() else {}
+    path.write_text(json.dumps({**config, "illumination_mode": "fixed"}))
+    reader = _World(str(world))
+    assert reader.still_sun
+    cell = {"coordinates": {"cell_center_latitude": 15.0},
+            "climate": {"temperature_coldest_c": 22.9, "temperature_warmest_c": 31.0},
+            "ecology": {"biome": "Temperate broadleaf forest"},
+            "hydrology": {"river": True, "mean_discharge_m3s": 40.0, "permafrost_fraction": 0.2,
+                          "seasonal_discharge_m3s": {"midwinter": 41.0, "spring": 39.0,
+                                                     "midsummer": 40.0, "autumn": 40.0}}}
+    rows = _seasons(reader, 15.0, 0.0, cell)
+    assert [(row["id"], row["label"]) for row in rows] == [("year", "All year")]
+    facts = {fact["label"]: str(fact["value"]) for section in _climate_sections(reader, cell, 15.0, 0.0)
+             for fact in section["facts"]}
+    assert facts["Flow"] == "40 m³/s all year" and "Coldest and warmest months" not in facts
+    said = " ".join(str(line) for lines in _senses(reader, cell, {}).values() for line in lines)
+    assert "summer" not in said and "autumn" not in said and "oak and beech" in said
+
+
+def test_a_flat_worlds_continent_states_only_what_its_record_holds(world: Path):
+    """"from 0°N to 0°N" and "—, — of rain a year" stood on every continent."""
+    from world.gazetteer import build_gazetteer_entry
+    path = world / "world_summary.json"
+    summary = json.loads(path.read_text())
+    for key in ("lat_range", "mean_temp_c", "mean_precip_mm"):
+        summary["landmasses"][0].pop(key, None)
+    path.write_text(json.dumps(summary))
+    facts = {fact["label"]: str(fact["value"]) for section in build_gazetteer_entry(str(world), "continents:L1")["sections"]
+             for fact in section["facts"]}
+    assert facts["Reach"] == "9,000 km across" and "Mean climate" not in facts

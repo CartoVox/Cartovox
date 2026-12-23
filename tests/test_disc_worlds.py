@@ -841,6 +841,10 @@ def test_a_discs_own_page_is_not_its_hidden_globes(tmp_path):
         {**config, "radius_km": disc["globe_radius_km"], "world_shape": "disc"}))
     page = build_gazetteer_entry(str(tmp_path), "world:world")
     facts = {row["label"]: str(row["value"]) for part in page["sections"][:2] for row in part["facts"]}
+    from world import gazetteer
+    at = dw.hub_of(disc, 60.0, 40.0)
+    assert str(gazetteer._World(str(tmp_path)).where(60.0, 40.0)) == (
+        f"{at['distance_km']:,.0f} km from the hub, bearing {at['bearing_deg']:.0f}°")
     assert facts["Kind of world"] == "Disc world" and facts["Size"] == "2,000 km across"
     assert "equator" not in facts.get("Land", "") and not {"Tilt", "Ice", "Sun at noon"} & set(facts)
 
