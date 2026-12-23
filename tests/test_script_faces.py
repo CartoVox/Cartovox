@@ -1,8 +1,11 @@
 """A name in any script is letters in every picture and PDF, not empty boxes."""
 import io
+import json
+import shutil
 import subprocess
 import sys
 
+import numpy as np
 import pytest
 from pypdf import PdfReader
 
@@ -122,3 +125,40 @@ def test_a_region_sheet_and_a_caption_letter_names_in_any_script():
                   upright=True, path_offset=50, path_shift=0)
     laid = map_lettering.layout(record, {"layer_styles": {}}, 1000, 500, {})
     assert all(font_covers(laid["font"], ch) for ch in "Море")
+
+
+NAMES = {"กรุงเทพ": 1, "القاهرة الكبرى": 1, "दिल्ली": 1, "서울": 2, "東京": 2, "Łódź": 4}
+
+
+@pytest.mark.parametrize("name, pieces", NAMES.items())
+def test_a_large_map_letters_any_script_and_shapes_it_whole(name, pieces):
+    """One Thai town used to stop the whole continent sheet."""
+    from world.large_map_draw import Lettering, Scene, draw_band, rgba, shaped, text_pieces, text_width
+    from world.large_maps import _text_line
+    assert len(text_pieces(name)) == pieces
+    ink = rgba("#000000")
+    line = _text_line(name, "serif", 40.0, 20.0, 40.0, ink)
+    assert len(line.glyphs) == pieces and text_width("serif", name, 40.0) > 20
+    # The same name as the label engine lays it: a slot for every character.
+    slots = shaped([(ch, 20.0 + 20.0 * i, 40.0, 0.0, 20.0) for i, ch in enumerate(name)])
+    assert sum(slot for *_rest, slot in slots) == 20.0 * len(name)
+    for item in (line, Lettering(slots, "serif", 40.0, ink)):
+        band = np.full((80, 500, 3), 255, np.uint8)
+        draw_band(Scene(500, 80, [("labels", [item])], {}), band, 0)
+        assert (band < 128).any(axis=2).sum() > 40
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node runs the viewer's code")
+def test_the_viewer_pieces_a_name_as_the_large_map_does():
+    from world.large_map_draw import shaped
+    lines = {name: [[ch, 20 * i, 5, 0, 20] for i, ch in enumerate(name)] for name in NAMES}
+    code = """const {shapedGlyphs}=require('./web/continent-labels.js');
+      const lines=JSON.parse(process.argv[1]); const out={};
+      for(const [name,rows] of Object.entries(lines))
+        out[name]=shapedGlyphs(rows.map(([ch,x,y,angle,advance])=>({ch,x,y,angle,advance})))
+          .map(g=>[g.ch,g.x,g.y,g.angle,g.advance]);
+      process.stdout.write(JSON.stringify(out));"""
+    run = subprocess.run(["node", "-e", code, json.dumps(lines)], capture_output=True, text=True, check=True)
+    drawn = json.loads(run.stdout)
+    for name, rows in lines.items():
+        assert drawn[name] == [list(piece) for piece in shaped([tuple(row) for row in rows])]
