@@ -177,6 +177,25 @@ def test_a_readers_changes_are_laid_over_the_chapter_as_it_is():
     assert back["deletions"] == 1 and back["insertions"] == 4
 
 
+def test_a_new_opening_paragraph_stands_alone_and_leaves_the_scene_marker_whole():
+    """It was put on the first line: glued to the first paragraph, or in
+    front of the scene marker, which then no longer marked a scene."""
+    new = f"<w:p>{_run('A new opening.')}</w:p>"
+    for chapter in ("The harbour slept.\n\nNobody came.", "<!-- atlas:scene id=sc1 -->\n\nThe harbour slept.\n\nNobody came."):
+        raw = docx_roundtrip.build_beta_docx_bytes("Harbour", chapter)
+        first = next(text for text in ("* * *", "The harbour slept.") if text in zipfile.ZipFile(
+            io.BytesIO(raw)).read("word/document.xml").decode("utf-8"))
+        for before in {first, "The harbour slept."}:
+            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                document = archive.read("word/document.xml").decode("utf-8")
+            row = next(f"<w:p>{part}" for part in document.split("<w:p>") if before in part)
+            made = docx_roundtrip.parse_beta_docx(_changed(raw, (row, new + row)), chapter_title="Harbour",
+                                                  markdown=chapter)["markdown"]
+            lines = [line for line in suggestions.as_accepted(made).splitlines() if line.strip()]
+            scene = [line for line in chapter.splitlines() if "atlas:scene" in line]
+            assert lines == scene + ["A new opening.", "The harbour slept.", "Nobody came."]
+
+
 def test_a_paragraph_taken_out_with_tracking_off_is_proposed_not_lost():
     raw = docx_roundtrip.build_beta_docx_bytes("Harbour", RICH)
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:

@@ -531,14 +531,20 @@ def parse_beta_docx(docx_bytes: bytes, *, chapter_title: str = "", markdown: str
             counts["ins"] += 1
             text = escape(key(row.text("keep", "ins")), words=True)
             if text:
-                marks.append((where, len(marks), "\n\n" + _mark(
+                # At the very start it stands on a line of its own above the first.
+                before, after = ("\n\n", "") if where else ("", "\n\n")
+                marks.append((where, len(marks), before + _mark(
                     "ins", f"beta_ins_t{counts['ins']}", next((part[2] for part in row.parts if part[2]), default_author),
-                    stamp) + text + "<!-- /atlas:ins -->"))
+                    stamp) + text + "<!-- /atlas:ins -->" + after))
 
     def end_of(index: int) -> int:
         """The end of the line the sent paragraph before ``index`` stands on."""
         places = [value for row in sent[:index] for value in row.at if value is not None]
-        end = markdown.find("\n", places[-1]) if places else 0
+        if not places:
+            # A new opening goes inside the chapter's first scene.
+            scene = _SCENE_RE.search(markdown)
+            return scene.end() if scene and not markdown[:scene.start()].strip() else 0
+        end = markdown.find("\n", places[-1])
         return len(markdown) if end < 0 else end
 
     matcher = difflib.SequenceMatcher(None, [key(row.text) for row in sent], [key(text) for text in came], autojunk=False)
