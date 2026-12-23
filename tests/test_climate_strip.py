@@ -70,6 +70,11 @@ def test_polar_wide_fixed_sun_and_missing_distance_keep_global_drivers():
     w = ClimateWindow((50, 60), (1, 6))
     narrow, inner = climate_strip.strip_around(g, cfg, saved, w)
     assert inner.cols[0] >= g.w // 9 and narrow.grid.w - inner.cols[1] >= g.w // 9
+    # Nor wider than 60 near the pole, where the most poleward row alone
+    # sees a range over that many columns.
+    polar, inner = climate_strip.strip_around(g, cfg, saved, ClimateWindow((6, 16), (1, 6)))
+    reach = 1500. / g.dlon_km[6, 0]
+    assert inner.cols[0] == g.w // 6 < reach < polar.grid.w - 5
     assert climate_strip.strip_around(g, cfg, SimpleNamespace(), w) is None
     assert climate_strip.strip_around(g, replace(cfg, illumination_mode="fixed"), saved, w) is None
 

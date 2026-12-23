@@ -34,6 +34,9 @@ from .sphere import Grid
 #: closing so narrow a strip bent its winds: an edit's rain there was off by
 #: as much as the edit moved it. Past this width little more is gained.
 LEAST_MARGIN_SHARE = 1.0 / 9.0
+#: And its most (60 degrees). Near the pole a range's reach is a great many
+#: columns, on the most poleward row alone.
+MOST_MARGIN_SHARE = 1.0 / 6.0
 
 
 class _StripClimate(Climate):
@@ -69,11 +72,15 @@ def strip_around(grid, cfg, clim, window):
     # A transport step must also fit, including its eddy and soil margin.
     cell_km = min(grid.dlon_km[r0, 0], grid.dlon_km[r1 - 1, 0])
     reach = max(max(BLOCKING_LOOKAHEAD_KM), max(LEE_DESCENT_LOOKBACK_KM))
-    margin = max(math.ceil(reach / cell_km) + 1,
-                 moisture_margin(grid, eddy_offsets(grid, cfg.eddy_length_km)))
+    look = math.ceil(reach / cell_km) + 1
+    step = moisture_margin(grid, eddy_offsets(grid, cfg.eddy_length_km))
+    margin = max(look, step)
     widest = (2 * grid.w) // 3
     if c1 - c0 + 2 * margin > widest or r0 == 0 or r1 == grid.h:
         return None
+    # Two margins still hold a range's whole reach at the cap, so no cell of
+    # the window sees the window over the strip's edge.
+    margin = max(step, min(look, round(MOST_MARGIN_SHARE * grid.w)))
     margin = max(margin, min(round(LEAST_MARGIN_SHARE * grid.w), (widest - (c1 - c0)) // 2))
     width = c1 - c0 + 2 * margin
     width += width % 2
