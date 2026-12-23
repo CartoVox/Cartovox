@@ -96,8 +96,11 @@ def test_what_changed_speaks_of_the_region(tmp_path, monkeypatch):
     assert before["planet_rain_mm"] == before["land_rain_mm"] == 700.0 and "on_map" not in before
     review = lab.climate_review(before, before)
     assert review["rows"][0]["label"] == "Mean rainfall over the region" and review["terrain_kept"]
-    # Two points in one of the planet's cells are one river cell, not two.
-    assert before["river_cells"] <= len(set(zip(*home_climate.window(str(tmp_path)).cells((12, 24)))))
+    # Every cell of a fine planet is counted, and each only once.
+    covered = home_climate.window(str(tmp_path)).covers((3600, 7200))
+    cell = (np.pi * 6371.0 / 3600) ** 2 * np.cos(np.radians(40.0))
+    assert covered.sum() * cell == pytest.approx(400.0 ** 2, rel=.02)
+    assert home_climate.window(str(tmp_path)).covers((12, 24)).sum() >= 1
 
     shape = (22, 22)
     fields = {"land": np.ones(shape, bool), "lake": np.zeros(shape, bool), "is_river": np.eye(22, dtype=bool),

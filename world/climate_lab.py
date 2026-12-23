@@ -1673,11 +1673,9 @@ def climate_measures(world_dir: str) -> Dict[str, Any]:
     cells = shown.cells(elevation.shape)
     inside = {name: np.asarray(values)[cells] for name, values in fields.items()}
     over = _measures(inside, area[cells] if "flat_inside" in fields else np.ones(len(cells[0])))
-    # Several points read one of the planet's cells: a channel counts once.
-    river = np.zeros(elevation.shape, dtype=bool)
-    river[cells] = True
-    over["river_cells"] = int(np.count_nonzero(
-        river & np.asarray(fields.get("is_river", river & False), dtype=bool)
+    # A channel counts once however many points read its cell.
+    over["river_cells"] = 0 if "is_river" not in fields else int(np.count_nonzero(
+        shown.covers(elevation.shape) & np.asarray(fields["is_river"], dtype=bool)
         & np.asarray(fields["land"], dtype=bool)))
     out = {**over, "scope": shown.scope, "window": over, "terrain": terrain}
     own = shown.built([name for name in REVIEW_FIELDS if name not in ("elevation", "flat_inside")])

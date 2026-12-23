@@ -20,7 +20,7 @@ import numpy as np
 from .flat_closer import on_world_sheet
 
 #: Points along each side at which the planet's own cells are read.
-LATTICE = 96
+LATTICE = 160
 
 _MAPS: Dict[Tuple[str, ...], Tuple[float, Dict[str, Any]]] = {}
 MAPS_KEPT = 4
@@ -53,6 +53,24 @@ class Window:
         height, width = shape
         rows = np.clip(((90.0 - self.lat) / 180.0 * height).astype(int), 0, height - 1)
         return rows, np.floor((self.lon + 180.0) / 360.0 * width).astype(int) % width
+
+    def covers(self, shape: Sequence[int]) -> np.ndarray:
+        """Which cells of a planet's grid of ``shape`` lie in the region: those
+        whose centre does, and any cell a point falls in, so a region smaller
+        than one cell still has it."""
+        height, width = shape
+        frame = self.plan["steps"][-1].frame
+        lat = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
+        lon = -180.0 + (np.arange(width) + 0.5) * 360.0 / width
+        with np.errstate(all="ignore"):
+            across, down = frame.fractions(lat[:, None], lon[None, :])
+            out = (across >= 0) & (across <= 1) & (down >= 0) & (down <= 1)
+            if self.disc is not None:
+                out &= np.hypot(frame.x_min_km + across * frame.w * frame.cell_km,
+                                frame.y_max_km - down * frame.h * frame.cell_km) <= float(self.disc["rim_km"])
+        out = np.array(np.broadcast_to(out, (height, width)))
+        out[self.cells(shape)] = True
+        return out
 
     def built(self, names: Sequence[str]) -> Optional[Dict[str, np.ndarray]]:
         """The region's own map of ``names`` at its first simulated step, one
