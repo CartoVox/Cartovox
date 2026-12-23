@@ -364,6 +364,50 @@
     ?? key.replace(/\{(\w+)\}/g, (match, name) => Object.hasOwn(values, name) ? String(values[name]) : match);
   // The same, under the name the catalogue checker reads (tools/update_interface_languages.py).
   const uiText = say;
+  function openDisc(){
+    const disc=globalThis.AtlasContinentMaps?.instance?.disc?.()||null;
+    return disc&&Number(disc.globe_radius_km)>0?disc:null;
+  }
+  function flatSheet(){
+    return globalThis.AtlasMapGeometry?.flatSheet?.()||null;
+  }
+  function shapedPlace(lat,lon){
+    return globalThis.AtlasMapGeometry?.shapedPointText?.({lat:Number(lat),lon:Number(lon)})||null;
+  }
+  function discKm(lat,lon){
+    const disc=openDisc();if(!disc)return null;
+    const plane=globalThis.AtlasContinentMaps?.discPlane;
+    if(plane?.reading){
+      const at=plane.reading(disc,lat,lon);
+      return {distance:at.distance_km,bearing:Math.round(at.bearing_deg)%360};
+    }
+    const back=disc.face==='back';
+    const arc=back?90+Number(lat):90-Number(lat);
+    const rho=2*Number(disc.globe_radius_km)*Math.sin(arc*Math.PI/360);
+    const turn=Number(lon)*Math.PI/180;
+    const x=back?-rho*Math.sin(turn):rho*Math.sin(turn);
+    const y=back?-rho*Math.cos(turn):-rho*Math.cos(turn);
+    return {distance:Math.hypot(x,y),bearing:Math.round((Math.atan2(x,y)*180/Math.PI+360)%360)%360};
+  }
+  function discLatLon(distance,bearing){
+    const disc=openDisc();if(!disc)return null;
+    const turn=Number(bearing)*Math.PI/180,far=Math.max(0,Number(distance));
+    const x=far*Math.sin(turn),y=far*Math.cos(turn);
+    const plane=globalThis.AtlasContinentMaps?.discPlane;
+    if(plane?.inverse)return plane.inverse(disc,x,y);
+    const back=disc.face==='back',rho=Math.hypot(x,y);
+    const arc=2*Math.asin(Math.min(1,rho/(2*Number(disc.globe_radius_km))));
+    return {lat:back?arc*180/Math.PI-90:90-arc*180/Math.PI,
+      lon:Math.atan2(back?-x:x,back?y:-y)*180/Math.PI};
+  }
+  function sheetKm(lat,lon){
+    return globalThis.AtlasMapGeometry?.sheetPointKm?.({lat:Number(lat),lon:Number(lon)},flatSheet())||null;
+  }
+  function sheetLatLon(east,north){
+    const sheet=flatSheet();if(!sheet)return null;
+    return {lon:(Number(east)+sheet.width_km/2)/sheet.width_km*360-180,
+      lat:Number(north)/(sheet.height_km/2)*90};
+  }
 
   /* Why one object field cannot be applied, in words, or '' when it can.
      The browser's own refusal is a bubble the desktop window may never
@@ -3376,7 +3420,11 @@
         :`${projectionName(c)} (${meridian})`;
     }
     function calibrationText(spec){
-      const c=spec.calibration,points=c.points,coords=points.map((p,i)=>uiText('{number}: {lat}° latitude, {lon}° longitude',{number:i+1,lat:decimalText(unsignedZero(p.lat.toFixed(4))),lon:decimalText(unsignedZero(p.lon.toFixed(4)))})).join('; ');
+      const c=spec.calibration,points=c.points,coords=points.map((p,i)=>{
+        const place=shapedPlace(p.lat,p.lon);
+        return place?uiText('{number}: {place}',{number:i+1,place})
+          :uiText('{number}: {lat}° latitude, {lon}° longitude',{number:i+1,lat:decimalText(unsignedZero(p.lat.toFixed(4))),lon:decimalText(unsignedZero(p.lon.toFixed(4)))});
+      }).join('; ');
       if(points.length===2)return uiText('{frame} controls: {points}. Two points place the image exactly, so its fit elsewhere is not measured; add a third control point to measure it.',{frame:calibrationFrame(c),points:coords});
       const fit=referenceTools.residuals(spec,c,planetRadiusKm()),misses=fit.points.map((d,i)=>`${i+1}: ${kmText(d)}`).join(', '),worst=fit.points.indexOf(fit.max_km)+1;
       const values={frame:calibrationFrame(c),points:coords,count:points.length,misses,largest:kmText(fit.max_km),worst,rms:kmText(fit.rms_km)};
@@ -3387,6 +3435,7 @@
       if(!referenceAlignment)return;
       const session=referenceAlignment,{points,preview,cursor}=session,step=alignmentStep(session),pairs=controlPairs(session).length;
       node('render-reference-geographic-inputs').hidden=!session.geographic||isSourcePick(points.length)||(points.length>=4&&!(points.length%2));
+      if(!node('render-reference-geographic-inputs').hidden)syncGeographicFields();
       if(node('render-reference-calibration-options'))node('render-reference-calibration-options').hidden=!session.geographic;
       const drawn=preview&&referenceTools.warped(preview)?uiText('Preview drawn from the control points.'):preview?uiText('Preview: {rotation}° clockwise, width {width}% of sheet.',{rotation:decimalText(unsignedZero(preview.rotation.toFixed(2))),width:decimalText(preview.width_percent.toFixed(2))}):'';
       const short=' '+(session.short?(session.short===1?uiText('A warp bends the map through every point: add 1 more control point to warp it.'):uiText('A warp bends the map through every point: add {count} more control points to warp it.',{count:session.short})):uiText('Apply to keep this alignment.'));
@@ -3419,11 +3468,52 @@
       const error=previewAlignment(session);
       draw();referenceAlignmentStatus(error);
     }
+    function setDestLabel(id,key){
+      const input=node(id),label=input?.closest?.('label');
+      if(!label)return;
+      label.dataset.i18n=key;
+      const textNode=[...label.childNodes].find(child=>child.nodeType===3);
+      if(textNode)textNode.textContent=uiText(key)+' ';
+    }
+    function syncGeographicFields(){
+      const disc=openDisc(),sheet=disc?null:flatSheet();
+      const lat=node('render-reference-latitude'),lon=node('render-reference-longitude');
+      const button=node('btn-reference-geographic-point');
+      if(disc){
+        setDestLabel('render-reference-latitude','Distance from the hub in km');
+        setDestLabel('render-reference-longitude','Bearing (0–359°)');
+        if(lat){lat.min='0';lat.max=String(Number(disc.rim_km)||90);}
+        if(lon){lon.min='0';lon.max='359';}
+        if(button){button.title=uiText('Use the entered distance from the hub and bearing as the destination for this image landmark.');button.dataset.i18nTitle='Use the entered distance from the hub and bearing as the destination for this image landmark.';}
+      }else if(sheet){
+        setDestLabel('render-reference-latitude','East (km)');
+        setDestLabel('render-reference-longitude','North (km)');
+        if(lat){lat.min=String(-sheet.width_km/2);lat.max=String(sheet.width_km/2);}
+        if(lon){lon.min=String(-sheet.height_km/2);lon.max=String(sheet.height_km/2);}
+        if(button){button.title=uiText('Use the entered kilometres east and north of the middle as the destination for this image landmark.');button.dataset.i18nTitle='Use the entered kilometres east and north of the middle as the destination for this image landmark.';}
+      }else{
+        setDestLabel('render-reference-latitude','Destination latitude');
+        setDestLabel('render-reference-longitude','Destination longitude');
+        if(lat){lat.min='-90';lat.max='90';}
+        if(lon){lon.min='-180';lon.max='180';}
+        if(button){button.title=uiText('Use the entered latitude and longitude as the destination for this image landmark.');}
+      }
+    }
     function geographicPoint(){
       const session=referenceAlignment,n=session?.points.length;
       if(!session?.geographic||isSourcePick(n)||(n>=4&&!(n%2)))return;
-      const latText=node('render-reference-latitude').value,lonText=node('render-reference-longitude').value,lat=Number(latText),lon=Number(lonText);
-      if(!latText.trim()||!lonText.trim()||!Number.isFinite(lat)||!Number.isFinite(lon)||lat< -90||lat>90||lon< -180||lon>180){referenceAlignmentStatus(uiText('Enter latitude from −90 to 90 and longitude from −180 to 180.'));return;}
+      const latText=node('render-reference-latitude').value,lonText=node('render-reference-longitude').value,first=Number(latText),second=Number(lonText);
+      const disc=openDisc(),sheet=disc?null:flatSheet();
+      let lat=first,lon=second;
+      if(disc){
+        if(!latText.trim()||!lonText.trim()||!Number.isFinite(first)||!Number.isFinite(second)||first<0||first>(Number(disc.rim_km)||0)+1e-6||second<0||second>359){referenceAlignmentStatus(uiText('Enter a distance from the hub and a bearing.'));return;}
+        const point=discLatLon(first,second);if(!point){referenceAlignmentStatus(uiText('Enter a distance from the hub and a bearing.'));return;}
+        lat=point.lat;lon=point.lon;
+      }else if(sheet){
+        if(!latText.trim()||!lonText.trim()||!Number.isFinite(first)||!Number.isFinite(second)||Math.abs(first)>sheet.width_km/2+1e-6||Math.abs(second)>sheet.height_km/2+1e-6){referenceAlignmentStatus(uiText('Enter kilometres east and north of the middle.'));return;}
+        const point=sheetLatLon(first,second);if(!point){referenceAlignmentStatus(uiText('Enter kilometres east and north of the middle.'));return;}
+        lat=point.lat;lon=point.lon;
+      }else if(!latText.trim()||!lonText.trim()||!Number.isFinite(lat)||!Number.isFinite(lon)||lat< -90||lat>90||lon< -180||lon>180){referenceAlignmentStatus(uiText('Enter latitude from −90 to 90 and longitude from −180 to 180.'));return;}
       chooseReferencePoint({x:(lon+180)/360*1000,y:(90-lat)/180*500});
     }
     function backReferencePoint(){
