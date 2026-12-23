@@ -201,6 +201,7 @@
           suggestNames: (draft, onSelect) => services.nameByMeaningDomain.showDraft(draft, onSelect),
           insertName: (input, name) => services.nameByMeaningDomain.insertInto(input, name),
           announce: actions.announceInteraction,
+          confirm: actions.requestConfirmation,
           rerender: () => {
             if (['lore', 'overview', 'cultures', 'species', 'timeline', 'religions', 'places_of_power']
               .includes(state.activeCodexView)

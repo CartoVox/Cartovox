@@ -325,6 +325,31 @@
       if (!originals.has(draft)) originals.set(draft, snapshot(draft));
     }
     const changedDraft = draft => draft && originals.has(draft) && originals.get(draft) !== snapshot(draft);
+    /* A new entry being written is kept on this device, by world, until it is
+       saved or cancelled: a reload or another world does not take it. */
+    const UNSAVED = 'cartovox:lore-entries-unsaved';
+    const storage = doc.defaultView?.localStorage;
+    function unsaved() {
+      try { return JSON.parse(storage?.getItem(UNSAVED) || '{}') || {}; } catch { return {}; }
+    }
+    function keepUnsaved() {
+      if (!storage || draftSheet !== sheetKey() || !state.activeWorldId) return;
+      const kept = unsaved(), before = JSON.stringify(kept);
+      const row = {
+        entry: changedDraft(composing) ? { ...composing, named: undefined, openTools: undefined } : undefined,
+        chart: changedDraft(structuredDraft) && !structuredDraft.slug ? structuredDraft : undefined,
+      };
+      if (row.entry || row.chart) kept[draftSheet] = row; else delete kept[draftSheet];
+      if (JSON.stringify(kept) === before) return;
+      try { storage.setItem(UNSAVED, JSON.stringify(kept)); } catch { /* full or blocked: kept for this session */ }
+    }
+    function readUnsaved(sheet) {
+      const row = unsaved()[sheet] || {};
+      composing = row.entry || null;
+      structuredDraft = row.chart || null;
+      for (const draft of [composing, structuredDraft]) if (draft) originals.set(draft, '');
+    }
+
     globalThis.CartoVoxClose?.watch('lore-entry', () => {
       const draft = structuredDraft || composing;
       if (busy || changedDraft(draft)) return 'Entry in Compendium';
@@ -440,7 +465,7 @@
         notice: { title: t('Still filing your lore'), detail: t('The world is being saved with it.') } }) : task();
     }
 
-    async function run(task, control, working, done) {
+    async function run(task, control, working, done, detail = '') {
       if (busy) return;
       const world = state.activeWorldId;
       busy = true;
@@ -451,7 +476,7 @@
         if (state.activeWorldId !== world) return;
         message = done;
         await load();
-        announce('completed', done, '');
+        announce('completed', done, detail);
       } catch (error) {
         message = t('Not saved. {reason}', { reason: error.message });
       } finally {
@@ -521,10 +546,13 @@
       try { draft.tags = cleanTags(draft.tagsText); } catch (error) { message = error.message; render(); return null; }
       return run(async () => {
         const world = state.activeWorldId;
-        const text = `# ${title}\n\n${String(draft.text || '').trim()}\n`;
-        let slug = '';
+        const body = String(draft.text || '').trim();
+        // An entry whose title stays keeps its own first line.
+        const text = draft.slug && title === draft.savedTitle ? `${draft.heading}${body}\n` : `# ${title}\n\n${body}\n`;
+        let slug = draft.slug || '';
         await updateOverrides(world, held => {
-          slug = slugFor(title, held.notes || {});
+          if (!slug) slug = slugFor(title, held.notes || {});
+          else if (draft.slug && held.notes?.[slug] !== draft.saved) throw new Error(t('This entry changed while you were editing.'));
           return withNote(held, slug, { text, category: draft.category, scope: draft.scope, tags: draft.tags || [],
                                         parent: draft.parent || null, fields: draft.fields || {} });
         });
@@ -533,15 +561,57 @@
         globalThis.CartovoxReading?.edited(world, 'lore', highlight);
         reveal = true;
         await context.refreshWorldData?.();
-      }, control, t('Saving…'), t('{title} is written.', { title }));
+      }, control, t('Saving…'), draft.slug ? t('Saved {name}', { name: title }) : t('{title} is written.', { title }),
+         draft.slug ? t('Undo canon edit takes it back.') : '');
+    }
+
+    /* Opens the form on `draft`, unless one with unsaved words is there. */
+    function openForm(draft) {
+      const unfinished = changedDraft(composing);
+      if (!unfinished) composing = draft;
+      message = unfinished && draft !== composing ? t('This entry is not saved yet. Save or cancel it first.') : '';
+      render();
+      doc.getElementById?.('lore-new-title')?.focus?.();
+    }
+
+    /* A written entry opened in the form it was written in. The catalogue
+       holds only an excerpt, so its words are read from the saved canon. */
+    async function editWritten(row) {
+      const world = state.activeWorldId;
+      let saved;
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(world)}/lore_overrides`);
+        saved = (await response.json()).overrides?.notes?.[row.slug];
+      } catch { /* said below */ }
+      if (state.activeWorldId !== world || !active()) return;
+      if (typeof saved !== 'string') { message = t('This entry could not be read. Try again.'); render(); return; }
+      const heading = saved.match(/^\s*#{1,6}\s+[^\n]+\n*/)?.[0] || '';
+      editing = '';
+      openForm({ slug: row.slug, saved, heading, savedTitle: row.title, title: row.title, text: saved.slice(heading.length).trim(),
+                category: row.category, tagsText: (row.tags || []).join(', '), parent: row.saved_parent || null, fields: { ...row.fields },
+                scope: row.saved_scope ? { ...row.saved_scope, entries: row.scope?.entries || [] } : null });
+    }
+
+    async function removeWritten(row, control) {
+      if (!await context.confirm?.({ title: t('Delete {name}?', { name: row.title }),
+        description: t('Undo canon edit takes it back.'), confirmLabel: t('Delete') })) return;
+      if (composing?.slug === row.slug) composing = null;
+      run(async () => {
+        await updateOverrides(state.activeWorldId, held => {
+          const out = { ...held, notes: { ...held.notes }, note_meta: { ...held.note_meta } };
+          delete out.notes[row.slug];
+          delete out.note_meta[row.slug];
+          return out;
+        });
+        await context.refreshWorldData?.();
+      }, control, t('Saving…'), t('Deleted {name}.', { name: row.title }), t('Undo canon edit takes it back.'));
     }
 
     function startStructured(kind, row = null) {
       const api_ = globalThis.AtlasLoreStructured;
       if (!api_?.KINDS.includes(kind)) return;
       editOnLoad = null;
-      composing = null;
-      draftSheet = sheetKey();
+      if (draftSheet !== sheetKey()) { draftSheet = sheetKey(); readUnsaved(draftSheet); }
       if (row && row.structured) {
         const cloned = JSON.parse(JSON.stringify(row.structured));
         structuredDraft = {
@@ -785,10 +855,12 @@
 
     function composer() {
       const draft = composing;
-      const box = element('section', null, { class: 'lore-catalog-new', id: 'lore-catalog-new',
-                                              'aria-label': t('Write a new entry') });
-      box.append(element('h2', t('Write a new entry')));
-      const title = element('input', null, { type: 'text', 'aria-label': t('Title of the new entry'),
+      const name = draft.slug ? draft.savedTitle : t('the new entry');
+      const heading = draft.slug ? t('Edit {name}', { name }) : t('Write a new entry');
+      const box = element('section', null, { class: 'lore-catalog-new', id: 'lore-catalog-new', 'aria-label': heading });
+      box.append(element('h2', heading));
+      const title = element('input', null, { type: 'text', id: 'lore-new-title',
+                                             'aria-label': draft.slug ? t('Title') : t('Title of the new entry'),
                                              placeholder: t('The Grey Blight'), maxlength: '120' });
       title.value = draft.title || '';
       title.addEventListener('input', () => { draft.title = title.value; });
@@ -800,16 +872,16 @@
           if (state.activeWorldId !== world || composing !== draft) return;
           draft.title = candidate.name;
           render();
-          host()?.querySelector('[aria-label="Title of the new entry"]')?.focus();
+          doc.getElementById?.('lore-new-title')?.focus();
         });
       });
-      const category = categorySelect(draft.category, t('the new entry'), 'lore-new-category');
+      const category = categorySelect(draft.category, name, 'lore-new-category');
       draft.fields = draft.fields || {};
       draft.named = draft.named || new Set();
-      const infobox = fieldsEditor(draft.category, draft.fields, t('the new entry'), values => { draft.fields = values; },
+      const infobox = fieldsEditor(draft.category, draft.fields, name, values => { draft.fields = values; },
                                    draft.named);
       category.addEventListener('change', () => { draft.category = category.value; infobox.kind(category.value); });
-      const text = element('textarea', null, { rows: '8', 'aria-label': t('Text of the new entry'),
+      const text = element('textarea', null, { rows: '8', 'aria-label': draft.slug ? t('Text') : t('Text of the new entry'),
                                                placeholder: t('What it is, where it reaches, what it costs…') });
       text.value = draft.text || '';
       text.addEventListener('input', () => { draft.text = text.value; });
@@ -818,7 +890,7 @@
         wrap.append(element('span', label), control);
         return wrap;
       };
-      const scope = scopeControl(doc, { label: t('the new entry'), scope: draft.scope, loadTargets,
+      const scope = scopeControl(doc, { label: name, scope: draft.scope, loadTargets,
                                         onChange: value => { draft.scope = value; }, disabled: busy,
                                         idPrefix: 'lore-new-scope' });
       const save = element('button', t('Save entry'), { type: 'button', class: 'btn btn-primary btn-sm',
@@ -827,9 +899,9 @@
       save.addEventListener('click', () => saveNew(draft, save));
       const cancel = element('button', t('Cancel'), { type: 'button', class: 'btn btn-ghost btn-sm' });
       cancel.addEventListener('click', () => { composing = null; render(); });
-      const tags = tagsInput(draft.tagsText || '', t('the new entry'), 'lore-new-tags');
+      const tags = tagsInput(draft.tagsText || '', name, 'lore-new-tags');
       tags.addEventListener('input', () => { draft.tagsText = tags.value; });
-      const parent = parentSelect(draft.parent, t('the new entry'), 'lore-new-parent');
+      const parent = parentSelect(draft.parent, name, 'lore-new-parent', draft.slug ? `lore:note:${draft.slug}` : '');
       parent.addEventListener('change', () => { draft.parent = parent.value; });
       box.append(field(t('Title'), title), suggest, field(t('Category'), category), field(t('Tags'), tags),
                  field(t('Under'), parent), infobox.box, scope, field(t('Text'), text));
@@ -994,6 +1066,12 @@
         editStructured.addEventListener('click', () => openStructured(row.structured.kind, row));
         actions.append(editStructured);
       }
+      if (row.source === 'written') {
+        const edit = element('button', t('Edit'), { type: 'button', class: 'btn btn-ghost btn-sm', 'aria-label': t('Edit {name}', { name: row.title }) });
+        edit.disabled = busy;
+        edit.addEventListener('click', () => editWritten(row));
+        if (!row.structured) actions.append(edit);
+      }
       const change = element('button', t('Change category or scope'), {
         type: 'button', class: 'btn btn-ghost btn-sm', 'aria-label': t('Change the category or scope of {entry}', { entry: row.title }),
       });
@@ -1018,6 +1096,12 @@
       share.disabled = busy;
       share.addEventListener('click', () => saveSharing(row, !row.players, share));
       actions.append(change, read, dossier, share);
+      if (row.source === 'written') {
+        const remove = element('button', t('Delete'), { type: 'button', class: 'btn btn-ghost btn-sm', 'aria-label': t('Delete {name}', { name: row.title }) });
+        remove.disabled = busy;
+        remove.addEventListener('click', () => removeWritten(row, remove));
+        actions.append(remove);
+      }
       card.append(actions);
       if (row.source === 'written') card.append(attachments(row));
       if (editing === row.id) card.append(filingForm(row));
@@ -1199,10 +1283,13 @@
       const world = state.activeWorldId;
       const sheet = sheetKey();
       if (editOnLoad && editOnLoad.sheet !== sheet) editOnLoad = null;
-      if (draftSheet !== sheet) { composing = null; structuredDraft = null; draftSheet = sheet; }
+      if (draftSheet !== sheet) { readUnsaved(sheet); draftSheet = sheet; }
+      else keepUnsaved();
       const typesOpen = Boolean(target.querySelector?.('.lore-chart-menu')?.open);
       target.replaceChildren();
       const page = element('div', null, { class: 'lore-catalog' });
+      // After the fields' own handlers have written the draft.
+      for (const kind of ['input', 'change', 'click']) page.addEventListener(kind, keepUnsaved);
       target.append(page);
       page.append(element('h1', t('Your lore')));
       if (!world) {
@@ -1218,6 +1305,8 @@
           editing = '';
           startStructured(row.structured.kind, row);
           openedEntry = true;
+        } else if (row?.source === 'written') {
+          editWritten(row);
         } else if (!row) {
           editing = '';
           message = t('No longer in this world');
@@ -1261,8 +1350,10 @@
       const write = element('button', t('Write a new entry'), { type: 'button', class: 'btn btn-primary btn-sm',
                                                              id: 'lore-catalog-write' });
       write.disabled = busy;
-      write.addEventListener('click', () => { structuredDraft = null; composing = composing || { title: '', text: '', category: 'note', scope: null };
-        render(); doc.querySelector?.('[aria-label="Title of the new entry"]')?.focus(); });
+      write.addEventListener('click', () => {
+        structuredDraft = null;
+        openForm(composing && !composing.slug ? composing : { title: '', text: '', category: 'note', scope: null });
+      });
       const bring = element('button', t('Import lore'), { type: 'button', 'data-tip': 'Review files and choose what to add to this world’s lore.', class: 'btn btn-ghost btn-sm' });
       bring.addEventListener('click', () => context.openView?.('lore_import'));
       bar.append(write, bring);
@@ -1401,18 +1492,19 @@
       // Resolve its stable id when the catalogue arrives, including on reload.
       structuredDraft = null;
       if (edit && entry) editOnLoad = { sheet: sheetKey(), entry };
+      let fresh = null;
       if (compose) {
-        draftSheet = sheetKey();
+        if (draftSheet !== sheetKey()) { draftSheet = sheetKey(); readUnsaved(draftSheet); structuredDraft = null; }
         // 'world', or the entries a dossier's "Write lore about it" names.
         const entries = scopeValue('entries', compose.scope?.entries);
-        composing = { title: '', text: '', category: compose.category || 'note',
-                      scope: compose.scope === 'world' ? { world: true } : entries };
+        fresh = { title: '', text: '', category: compose.category || 'note',
+                  scope: compose.scope === 'world' ? { world: true } : entries };
       }
       message = '';
       context.openView?.('lore');
       // Already on the page, opening it again does not redraw it.
       render();
-      if (compose) doc.querySelector?.('[aria-label="Title of the new entry"]')?.focus?.();
+      if (fresh) openForm(fresh);
     }
 
     const controller = Object.freeze({ init, render, load, current, invalidate, show, loadTargets });
