@@ -2381,6 +2381,11 @@ function setupChronicle() {
     history?.render?.();
     if (state.historicalMapData) renderChronicle();
   });
+  // A language switch puts the page's own starting words back ("No historical
+  // eras yet"), so the open era is written again, in the new language.
+  listen(globalThis, 'atlas:interface-language-changed', () => {
+    if (state.historicalMapData) renderChronicle();
+  });
   // Last, so disposing (which removes the history's listeners first) undoes
   // the setup in exactly the reverse order.
   trade = globalThis.AtlasTradeHistory?.create({document, state, fetch: request, annotations, escapeHtml,
