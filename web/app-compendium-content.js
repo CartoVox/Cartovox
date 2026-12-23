@@ -114,6 +114,7 @@
             fetch: (...args) => window.fetch(...args),
             escapeHtml: actions.escapeHtml,
             openSpecies: id => services.gazetteerDomain.show(`species:${id}`),
+            requestConfirmation: actions.requestConfirmation,
             previewCreature: (target, row) => services.speciesBrowserDomain.previewCreature(target, row),
             instance: 'codex',
           });
@@ -170,6 +171,7 @@
           fetch: (...args) => window.fetch(...args),
           host: () => elements.dossierContent,
           announce: actions.announceInteraction,
+          requestConfirmation: actions.requestConfirmation,
         });
       }
 

@@ -95,7 +95,7 @@
     const toPlace = (x, y) => regionPlate()?.unproject(x, y) || unproject(x, y);
     let tool = null, draft = [], drag = null, mounted = false, militaryPick = null;
     const rolls = globalThis.AtlasRollTables?.create({document:doc, state, fetch:request, escapeHtml, requestConfirmation});
-    const beasts = globalThis.AtlasBestiary?.create({document:doc, state, fetch:request, escapeHtml, openSpecies});
+    const beasts = globalThis.AtlasBestiary?.create({document:doc, state, fetch:request, escapeHtml, openSpecies, requestConfirmation});
     // The world moving with the clock (web/living-world.js): news, markets, rumours.
     const living = globalThis.AtlasLivingWorld?.create({document: doc, state, fetch: request, escapeHtml, command,
       status: text => status(text)});
