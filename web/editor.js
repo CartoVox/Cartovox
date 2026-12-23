@@ -7555,7 +7555,6 @@ class MapEditor {
     });
     if (!pin) return;
     await this.saveStoryPin(pin);
-    document.dispatchEvent(new CustomEvent('cartovox:lore-overlay-stale'));
   }
 
   /* A story pin's symbol and colour, saved at once like its Players box:
@@ -9602,7 +9601,7 @@ class MapEditor {
     });
     // With nothing pending, the review says so rather than show a bare list.
     const empty = document.getElementById('sculpt-pending-empty');
-    if (empty) empty.hidden = list.children.length > 0;
+    if (empty) empty.hidden = list.children.length > 0 || this.unbuiltPinCount() > 0;
   }
 
   strokeToolName(stroke) {
@@ -10637,7 +10636,7 @@ class MapEditor {
       // Into the saved edits and the draft alike, so a change to another
       // applied edit still carries it.
       this.acceptSavedPin(data);
-      this.flashFeedback(editorText('Saved {name} with your words', { name: data.pin.name }));
+      this.flashFeedback(editorText('Saved {name} with your words. Tools › Landmarks shows it on the map.', { name: data.pin.name }));
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
       keepPending(error.message);
@@ -10651,6 +10650,8 @@ class MapEditor {
     this.unbuiltStoryPins = new Set((data.unbuilt_story_pins || [saved.id]).map(String));
     this.renderAppliedEdits();
     this.updateEditsBadge();
+    // Its mark joins the landmarks at once; only its lore waits for names.
+    document.dispatchEvent(new CustomEvent('cartovox:lore-overlay-stale'));
   }
 
   /* A shape on the map with a sentence attached.
@@ -13403,6 +13404,10 @@ class MapEditor {
     const count = pendingCount + appliedChanges + savedPins;
     this.workspace?.syncCount?.(count);
     this.changes?.sync();
+    // A saved pin waits for its names: the list says so above, so it must
+    // not also say that nothing is pending.
+    const empty = document.getElementById('sculpt-pending-empty');
+    if (empty) empty.hidden = pendingCount + savedPins > 0;
     if (badge) {
       // The count as data too: the tool's header reads it, not the words
       // (web/world-workspace.js sculptScopeState).
@@ -13464,7 +13469,7 @@ class MapEditor {
     this.scheduleCumulativePreview();
     // The Nations panel lists the realm edits waiting here (nations.js).
     document.dispatchEvent(new CustomEvent('cartovox:pending-edits',
-      { detail: { worldId: this.currentWorldId, pending: pendingCount + appliedChanges } }));
+      { detail: { worldId: this.currentWorldId, pending: pendingCount + appliedChanges, waiting: count } }));
   }
 
   async refreshEditPlan() {

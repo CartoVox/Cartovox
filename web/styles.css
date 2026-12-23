@@ -5511,15 +5511,15 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 /* A dialog's description keeps the line breaks its caller wrote. The import
    preview lists chapters one per line, and collapsing them into a paragraph
    turned the one thing an author needs to scan into a wall. */
-.text-input-body label {
-  color: var(--ink-2); font-size: var(--text-base); line-height: 1.45;
+.text-input-body label { color: var(--ink-2); font-size: var(--text-base); line-height: 1.45; }
+.text-input-body > label {
   white-space: pre-line; max-height: 46vh; overflow-y: auto;
 }
 /* A confirmation that lists things, such as the generator changes an update
    brings (web/dialogs.js `wide`): wider lines and more height, so eight
    changes and what follows them read without scrolling on a laptop. */
 .text-input-wide .text-input-content { width: min(720px, 100%); max-height: calc(100vh - 2 * var(--space-5)); }
-.text-input-wide .text-input-body label { max-height: 62vh; }
+.text-input-wide .text-input-body > label { max-height: 62vh; }
 /* The update confirmation (web/library.js versionUpdateContent): the time
    it takes leads, each release's name is a small heading over a list of its
    changes, the count of the rest is quiet, the closing notes are paragraphs. */

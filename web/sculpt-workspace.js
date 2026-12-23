@@ -19,10 +19,10 @@ window.AtlasSculptWorkspace = {mount() {
   function attach(row) {
     const current = epoch;
     row.listener = event => { if (!disposed && current === epoch) row.callback(event); };
-    row.target.addEventListener(row.type, row.listener);
+    row.target.addEventListener(row.type, row.listener, row.capture);
   }
-  function listen(target, type, callback) {
-    const row = {target, type, callback};
+  function listen(target, type, callback, capture = false) {
+    const row = {target, type, callback, capture};
     listeners.push(row); attach(row);
   }
   const body = panel.querySelector('.sculptor-body');
@@ -258,11 +258,13 @@ window.AtlasSculptWorkspace = {mount() {
   /* One pair folds and closes the Sculptor: Hide controls and the ×. The
      header's own chevrons (the summary's fold) closed it as well, so it
      had four (fresh-eyes walkthrough, Delta V16); a click on the open
-     header's words now does nothing. */
+     header's words now does nothing. Heard on the way down: the panel's own
+     handle (map-panel-move.js) listens too, and closes a heading it is
+     clicked on unless the click is already answered. */
   header.tabIndex = -1;
   listen(header, 'click', event => {
     if (panel.open && !event.target.closest('button, a, input, select, label')) event.preventDefault();
-  });
+  }, true);
   listen(panel, 'toggle', () => {
     if (!panel.open) showCatalogue(false, {focus: false});
     else revealSelection();
@@ -289,7 +291,7 @@ window.AtlasSculptWorkspace = {mount() {
     if (disposed) return;
     showCatalogue(false, {focus: false});
     disposed = true; epoch += 1;
-    for (const row of listeners) row.target.removeEventListener(row.type, row.listener);
+    for (const row of listeners) row.target.removeEventListener(row.type, row.listener, row.capture);
     observer.disconnect();
   }, showSettings() {
     if (!disposed) showTask('settings');

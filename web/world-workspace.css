@@ -3613,7 +3613,7 @@ body:not([data-active-tab="studio"]) .world-panel-external .map-panel-control {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1);
 }
 #app .active-aids:empty { display: none; }
-#app .art-scope { position: sticky; top: 0; z-index: 2; background: var(--dock-bg-panel); padding-block: var(--space-1); }
+#app .art-scope { position: sticky; top: 0; z-index: 2; background: var(--dock-bg-panel); padding: var(--space-1) var(--space-3); }
 #app #btn-apply-resimulate[data-pending]::after { content: ' (' attr(data-pending) ')'; flex: none; white-space: nowrap; }
 }
 

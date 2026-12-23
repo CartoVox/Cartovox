@@ -1718,13 +1718,16 @@
         // are edits waiting: on a world with none it offered a way back to
         // nothing (editor.js updateEditsBadge says how many).
         listen(node('edit-terrain'), 'click', () => node('btn-open-sculptor')?.click());
-        const syncSculptReturn = count => {
+        // `waiting` also counts the story pins already saved, which the same
+        // button takes into the maps: it said (0) beside "1 change pending".
+        const syncSculptReturn = (count, waiting = count) => {
           const review = node('btn-apply-resimulate');
-          if (review) review.dataset.pending = count;
+          if (review) review.dataset.pending = waiting;
           for (const link of doc.querySelectorAll('[data-terrain-workshop="sculpt"]')) link.hidden = !(count > 0);
         };
         syncSculptReturn(0);
-        listen(doc, 'cartovox:pending-edits', event => syncSculptReturn(Number(event.detail?.pending) || 0));
+        listen(doc, 'cartovox:pending-edits', event =>
+          syncSculptReturn(Number(event.detail?.pending) || 0, Number(event.detail?.waiting ?? event.detail?.pending) || 0));
         doc.body?.classList.add('world-workspace-ready');
         clearPanels();
         setWorldPanel(false);
