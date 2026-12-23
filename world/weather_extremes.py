@@ -373,7 +373,8 @@ def _climatology(year) -> Dict[str, Any]:
 def _cyclone_passages(year, inland: np.ndarray) -> np.ndarray:
     """Tropical-cyclone passages a year at each place: the year's expected
     cyclones spread over a track density blurred from the storm-prone sea."""
-    from .weather_events import CYCLONE_BASE_COUNT, CYCLONE_REFERENCE_POTENTIAL, cyclone_potential
+    from .weather_events import (CYCLONE_BASE_COUNT, CYCLONE_REFERENCE_POTENTIAL, cyclone_potential,
+                                 storm_room)
     from .weather_year import _thin_to
     from .year_diagnostics import blur
     weights = _cell_area(year)
@@ -382,7 +383,7 @@ def _cyclone_passages(year, inland: np.ndarray) -> np.ndarray:
     share = float((potential * weights).sum() / weights.sum())
     if share <= 0.0:
         return np.zeros(year.shape)
-    expected = CYCLONE_BASE_COUNT * share / CYCLONE_REFERENCE_POTENTIAL
+    expected = CYCLONE_BASE_COUNT * share / CYCLONE_REFERENCE_POTENTIAL * storm_room(year)
     coarse = _thin_to(potential, 45, 90)
     density = _upsample(blur(coarse, 4), year.shape)
     area = _cell_area(year)

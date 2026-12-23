@@ -38,7 +38,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from .ui_text import Text, unavailable_note
+from .orbit import EARTH_RADIUS_KM
+from .ui_text import Joined, Text, unavailable_note
 from .weather_year import (
     DEFAULT_STEPS, YearData, blended_field, date_label,
     load_year, normalise_steps, season_blend, step_date, storm_index,
@@ -59,6 +60,18 @@ CYCLONE_REFERENCE_POTENTIAL = 0.14
 #: docs/scientific-evidence/surface-wind-speeds-2026-10-16).
 FRONTAL_BASE_COUNT = 220.0
 FRONTAL_REFERENCE_POTENTIAL = 0.13
+
+#: The counts above are Earth's: its area, its year. A storm is about the same
+#: size on any world, so a small globe holds fewer of them and a large one
+#: more, and a year of a few days sees fewer than a year of hundreds
+#: (:func:`storm_room`). Past this many Earths' worth the listed year stops
+#: growing: thousands of tracks would be drawn on one map.
+STORM_ROOM_MOST = 4.0
+EARTH_AREA_KM2 = 4.0 * math.pi * EARTH_RADIUS_KM ** 2
+EARTH_YEAR_HOURS = 365.25 * 24.0
+#: How far a storm travels, for the ones that reach a flat world with edges
+#: from beyond them.
+STORM_REACH_KM = 3000.0
 
 #: Track physics, in metres a second and days.
 STEERING_SHARE = 0.75
@@ -503,9 +516,29 @@ def _window_days(window: Dict[str, Any], year_days: float) -> float:
     return (window["day_end"] - window["day_start"]) % year_days or year_days
 
 
+def storm_room(year: YearData) -> float:
+    """How many of Earth's years of storms this world's year has room for.
+
+    Its area against Earth's, times its year's length in hours against
+    Earth's. A flat world with edges also meets the storms born beyond them:
+    a track of length L crosses a sheet of area A and rim P as often as one
+    born on A + P * L / pi."""
+    across, down = year.cells_km()
+    area = float(across.sum()) * year.shape[1] * float(down)
+    if year.sheet is not None:
+        rim = 2.0 * ((0.0 if year.sheet.wraps else year.sheet.height_km)
+                     + (0.0 if year.sheet.wraps_y else year.sheet.width_km))
+        area += rim * STORM_REACH_KM / math.pi
+    hours = float(year.orbit["year_length_days"]) * float(year.orbit["day_length_hours"])
+    return area / EARTH_AREA_KM2 * hours / EARTH_YEAR_HOURS
+
+
 def _expected_counts(windows: List[Dict[str, Any]], year_days: float,
-                     frequency: float) -> Tuple[float, float, float, float]:
-    """Expected storms this year, and the annual mean potentials behind them."""
+                     frequency: float, room: float = 1.0) -> Tuple[float, float, float, float]:
+    """Expected storms this year, and the annual mean potentials behind them.
+
+    ``room`` is :func:`storm_room`'s, held to what a reader will draw."""
+    frequency = frequency * room
     cyclone_mean = sum(w["cyclone_share"] * _window_days(w, year_days)
                        for w in windows) / year_days
     frontal_mean = sum(w["frontal_share"] * _window_days(w, year_days)
@@ -565,8 +598,10 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
     wander = float(variability_value * 1.2)
 
     windows = _genesis_windows(year, clock, sea_offset, weights)
+    room = storm_room(year)
     expected_cyclones, expected_fronts, cyclone_mean, frontal_mean = \
-        _expected_counts(windows, year_days, frequency_value)
+        _expected_counts(windows, year_days, frequency_value,
+                         min(room, STORM_ROOM_MOST))
     cyclone_count = int(rng.poisson(expected_cyclones)) if expected_cyclones > 0 else 0
     frontal_count = int(rng.poisson(expected_fronts)) if expected_fronts > 0 else 0
 
@@ -641,6 +676,10 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
         extras.update(ice=sea["ice"], blooms=sea["blooms"])
     assert_year_current(year)
     note = Text("A plausible year from weather seed {seed}; not a forecast.", seed=seed_value)
+    if room > STORM_ROOM_MOST:
+        note = Joined([note, Text(
+            "So large a world has more storms than a year can list: about one in {count} is drawn.",
+            count=max(2, round(room / STORM_ROOM_MOST)))])
     return {
         "schema_version": WEATHER_EVENTS_SCHEMA_VERSION,
         "available": True,
