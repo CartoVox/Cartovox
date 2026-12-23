@@ -515,6 +515,10 @@
       if (selectionWorld !== worldId) {
         selectedId = '';
         selectionWorld = worldId;
+        // Nor does the last world's timeline stay when this one's cannot be read.
+        data = { swimlanes: [], scales: [], year_days: 365, span: { min_year: 0, max_year: 100 }, items: [], links: [], impossibilities: [] };
+        syncLinkSelectors();
+        issuesList?.replaceChildren();
         renderSelection();
         svg?.replaceChildren();
       }
@@ -557,6 +561,7 @@
           body: JSON.stringify({ action: 'add', source, target, label: (linkLabel?.value || '').trim() || 'caused' }),
         });
         const body = await res.json();
+        if (activeWorldId() !== worldId) return;
         if (!res.ok) throw new Error(body.error || t('Could not save causal link.'));
         data = globalThis.AtlasInterfaceLanguage?.sayAll?.(body) ?? body;
         renderIssues();
