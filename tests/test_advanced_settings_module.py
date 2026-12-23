@@ -88,6 +88,34 @@ def test_recipe_selection_resolves_to_real_preset_and_unknown_values_are_dropped
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_change_made_while_starting_values_load_is_kept_and_an_older_one_reset():
+    """Choosing a planet or a land shape asks for its starting values. On a
+    slow machine the reply came after the next change in Advanced and put it
+    back without a word. A change from before the choice still goes."""
+    result = _run("""
+      const reply=(radius,tilt)=>({groups:[{id:'planet',name:'Planet',fields:[
+        {name:'radius_km',type:'float',value:radius,min:800,max:40000},
+        {name:'axial_tilt',type:'float',value:tilt,min:0,max:180}]}]});
+      const waiting=[];
+      const controller=settingsModule.create({...base,compositionInputs:()=>({}),
+        fetch:(url,options)=>options?.method==='POST'&&url==='/api/config'
+          ? new Promise(done=>waiting.push(data=>done({ok:true,json:async()=>data})))
+          : Promise.resolve({ok:false,json:async()=>({})})});
+      const change=(name,value)=>controller.onSettingChange({type:'input',target:{
+        dataset:{setting:name,type:'float'},value:String(value)}});
+      const first=controller.loadSettingsSchema();
+      waiting.shift()(reply(6100,24.5));await first;
+      change('axial_tilt',40);
+      const second=controller.loadSettingsSchema({reset:true});
+      change('radius_km',6101);
+      waiting.shift()(reply(3400,25));await second;
+      process.stdout.write(JSON.stringify({values:state.settingsValues,start:state.settingsBaseline}));
+    """)
+    assert result == {"values": {"radius_km": 6101, "axial_tilt": 25},
+                      "start": {"radius_km": 3400, "axial_tilt": 25}}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_group_on_screen_is_restored_and_each_choice_is_remembered():
     """One group is shown beside the list of groups (Describe's Advanced
     section); the sheet reopens on the group that was on screen."""

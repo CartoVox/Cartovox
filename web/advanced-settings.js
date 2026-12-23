@@ -129,6 +129,13 @@
       let settingsHelpTimer = null;
       let rebaseTimer = null;
       let loadedComposition = null;
+      /* The settings changed while a sheet of starting values is on its way,
+         one set per request: the reply must not put them back. */
+      const loadsUnderWay = new Set();
+      function tellChange(name, value) {
+        loadsUnderWay.forEach(changed => changed.add(name));
+        context.onSettingChange?.(name, value);
+      }
       // The last measured help and the request it answered (loadSettingsHelp).
       let lastHelp = null;
 
@@ -237,7 +244,7 @@
           const names = new Set([...Object.keys(before), ...Object.keys(step.values)]);
           names.forEach(name => {
             if (String(before[name]) !== String(step.values[name])) {
-              context.onSettingChange?.(name, state.settingsValues[name]);
+              tellChange(name, state.settingsValues[name]);
             }
           });
           if (state.settingsHelpMeta) scheduleSettingsHelpRefresh();
@@ -323,6 +330,8 @@
         const { signal } = options;
         if (signal?.aborted) return;
         const body = doc.getElementById?.('settings-body');
+        const changedMeanwhile = new Set();
+        loadsUnderWay.add(changedMeanwhile);
         try {
           // The picker can name a saved recipe. Resolve it to the recipe's
           // real preset before asking the server for that preset's schema.
@@ -361,6 +370,10 @@
           const reset = !!options.reset
             || (state.settingsPreset !== null
               && state.settingsPreset !== preset);
+          // A reset drops what was set before it was asked for. What the
+          // author changed while the reply was on its way is newer: it stays.
+          const newer = Object.entries(state.settingsValues || {}).filter(([name, value]) =>
+            changedMeanwhile.has(name) && String(value) !== String(previous[name]));
           if (reset) state.settingsValues = {};
           state.settingsSchema.forEach(group => group.fields.forEach(field => {
             const current = state.settingsValues[field.name];
@@ -389,6 +402,9 @@
             wildlife.set(options.values);
             setBiomes(list);
           }
+          newer.forEach(([name, value]) => {
+            if (state.settingsBaseline[name] !== undefined) state.settingsValues[name] = value;
+          });
           state.settingsPreset = preset;
           renderSettings();
           resetHistory();
@@ -402,6 +418,8 @@
               + escapeHtml(t('Could not load settings: {error}', { error: String(error) }))
               + '</p></div>';
           }
+        } finally {
+          loadsUnderWay.delete(changedMeanwhile);
         }
       }
 
@@ -719,7 +737,7 @@
         noteChange(t('resetting {group}', { group: groupTitle(group.name) }));
         names.forEach(name => { state.settingsValues[name] = state.settingsBaseline[name]; });
         renderSettings();
-        names.forEach(name => context.onSettingChange?.(name, state.settingsValues[name]));
+        names.forEach(name => tellChange(name, state.settingsValues[name]));
         if (state.settingsHelpMeta) scheduleSettingsHelpRefresh();
         return names;
       }
@@ -1022,7 +1040,7 @@
         state.settingsValues[name] = state.settingsBaseline[name];
         if (doc.getElementById?.('settings-body')?.children?.length) renderSettings();
         else updateOverrideCount();
-        context.onSettingChange?.(name, state.settingsValues[name]);
+        tellChange(name, state.settingsValues[name]);
         if (state.settingsHelpMeta) scheduleSettingsHelpRefresh();
         return true;
       }
@@ -1481,7 +1499,7 @@
         noteChange(t('changing {setting}', { setting: settingLabel(name) }));
         if (event.type === 'change') keepYearInStep(name);
         updateOverrideCount();
-        context.onSettingChange?.(name, value);
+        tellChange(name, value);
         if (state.settingsHelpMeta && isSettingsGate(name)) {
           scheduleSettingsHelpRefresh();
         }
@@ -1535,7 +1553,7 @@
           control.closest('.setting-row')?.classList.toggle('dirty',
             String(next) !== String(state.settingsBaseline.year_length_days));
         }
-        context.onSettingChange?.('year_length_days', next);
+        tellChange('year_length_days', next);
         announceLink(t('Year length set to {days} local days to match the orbit.', { days: Number(next.toFixed(3)) })
           + (next !== days ? ` ${t('(clamped to its range)')}` : ''));
       }
@@ -1598,7 +1616,7 @@
         } else {
           updateOverrideCount();
         }
-        applied.forEach(name => context.onSettingChange?.(name,
+        applied.forEach(name => tellChange(name,
           state.settingsValues[name]));
         return applied;
       }
