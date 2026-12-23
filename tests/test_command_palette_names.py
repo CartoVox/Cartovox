@@ -169,3 +169,14 @@ def test_a_found_tool_says_where_it_opens_and_what_it_is_for(app_page):
     assert 'on its own ground' in row.locator('.cmdk-purpose').inner_text()
     assert row.locator('.cmdk-hint').inner_text() == 'World · Scene Studio'
     app_page.keyboard.press('Escape')
+
+
+def test_every_button_a_command_presses_is_somewhere_in_the_app():
+    """'Open the setup guide' went on pressing a button Create had lost."""
+    pages = ''.join(path.read_text(encoding='utf-8') for path in WEB.glob('*.html'))
+    scripts = ''.join(path.read_text(encoding='utf-8') for path in WEB.glob('*.js'))
+    pressed = set(re.findall(r"\bclick\('([\w-]+)'\)", (WEB / 'command-actions.js').read_text(encoding='utf-8')))
+    assert len(pressed) > 5
+    lost = [name for name in sorted(pressed) if f'id="{name}"' not in pages
+            and not re.search(rf"""\bid\s*[=:]\s*\\?['"]{name}\b""", scripts)]
+    assert lost == []

@@ -53,6 +53,7 @@
       },
     });
     let campaignId = '';
+    let madeFor = '';
     let estimateSeq = 0;
 
     function params(extra = {}) {
@@ -115,6 +116,8 @@
       if (!dialog.open) dialog.showModal();
       if (website.running()) return;
       if (statusEl) statusEl.textContent = '';
+      // The finished file on offer is this world's, never the last one's.
+      if (madeFor !== activeWorldId()) website.forget();
       refreshEstimate();
     });
 
@@ -126,6 +129,7 @@
       event.preventDefault();
       const worldId = activeWorldId();
       if (!worldId) return;
+      if (!website.running()) madeFor = worldId;
       website.start(worldId, {
         kind: 'website', theme: themeSel?.value || 'parchment', max_level: zoomSel?.value || '3',
         players: Boolean(playersBox?.checked), campaign: playersBox?.checked ? campaignId : '',

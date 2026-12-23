@@ -149,8 +149,11 @@
     let heirStale = false;
     // Sketched members taken off the tree since the last save.
     let removed = new Set();
-    // Anything changed since the last save: closing asks before it goes.
-    let edited = false;
+    // The member whose fields were typed in since the form was filled.
+    let typed = false;
+    let loading = 0;
+    // Changes since the last save, counted: closing asks before they go.
+    let edited = 0;
 
     function readCustomForm() {
       return {
@@ -254,6 +257,7 @@
       svgHost.innerHTML = `<g id="dynasty-viewport" transform="translate(${panX},${panY}) scale(${zoom})">${edgeMarkup}${nodeMarkup}</g>`;
       svgHost.querySelectorAll('[data-dynasty-node]').forEach(el => {
         el.addEventListener('click', () => {
+          keepTyped();
           selectedId = el.getAttribute('data-dynasty-node') || '';
           syncMemberForm();
           renderCanvas();
@@ -280,6 +284,7 @@
     }
 
     function syncMemberForm() {
+      typed = false;
       fillSelect(memberSelect, t('Select member'));
       if (selectedId && [...(memberSelect?.options || [])].some(o => o.value === selectedId)) {
         memberSelect.value = selectedId;
@@ -343,20 +348,30 @@
     async function load() {
       const worldId = activeWorldId();
       if (!worldId) return;
+      const ask = ++loading;
+      // Until this world's family is read there is none to show or to save.
+      data = { revision: '', members: [], thrones: [], houses: [], laws: [] };
+      selectedId = '';
+      edited = 0;
+      removed = new Set();
+      syncAll();
+      svgHost?.replaceChildren?.();
+      if (saveBtn) saveBtn.disabled = true;
       if (statusEl) statusEl.textContent = t('Loading dynasty…');
       try {
         const res = await globalThis.fetch(`/api/worlds/${encodeURIComponent(worldId)}/dynasty`);
         const body = await res.json();
+        if (ask !== loading) return;
         if (!res.ok) throw new Error(body.error || t('Could not load dynasty.'));
         data = body;
+        if (saveBtn) saveBtn.disabled = false;
         panX = 0; panY = 0; zoom = 1;
         heirStale = false;
         removed = new Set();
-        edited = false;
         syncAll();
         if (statusEl) statusEl.textContent = '';
       } catch (err) {
-        if (statusEl) statusEl.textContent = err.message || t('Could not load dynasty.');
+        if (ask === loading && statusEl) statusEl.textContent = err.message || t('Could not load dynasty.');
       }
     }
 
@@ -364,6 +379,13 @@
        character page or an earlier marriage gave are kept beside them. */
     function withFirst(kin, first) {
       return [...new Set([first, ...(kin || []).slice(1)].filter(Boolean))];
+    }
+
+    /* What was typed about a member stays with them when another is chosen,
+       added or removed; Save writes it. */
+    function keepTyped() {
+      if (typed) applyCurrentMemberEdits();
+      typed = false;
     }
 
     function applyCurrentMemberEdits() {
@@ -398,7 +420,9 @@
       throne.ruler_id = throneRuler?.value || '';
       throne.elective_heir_id = throneElect?.value || '';
       if (throne.law === 'custom') throne.custom = readCustomForm();
-      const membersMap = Object.fromEntries([...removed].map(id => [id, null]));
+      const sent = edited, visit = loading;
+      const gone = [...removed];
+      const membersMap = Object.fromEntries(gone.map(id => [id, null]));
       for (const m of data.members) {
         membersMap[m.id] = {
           name: m.name, house: m.house, cadet_house: m.cadet_house, branch: m.branch,
@@ -420,11 +444,18 @@
         });
         const body = await res.json();
         if (!res.ok) throw new Error(body.error || t('Could not save dynasty.'));
-        data = body;
-        heirStale = false;
-        removed = new Set();
-        edited = false;
-        syncAll();
+        if (visit !== loading) return;
+        if (edited === sent) {
+          data = body;
+          heirStale = false;
+          removed = new Set();
+          edited = 0;
+          syncAll();
+        } else {
+          // Changed again while this was saved: that stays, for the next Save.
+          data.revision = body.revision;
+          for (const id of gone) removed.delete(id);
+        }
         globalThis.CartovoxRecords?.kept(dialog, worldId);
         if (statusEl) statusEl.textContent = t('Dynasty and succession saved. Manuscript continuity checks now read this heir.');
       } catch (err) {
@@ -464,12 +495,17 @@
       load();
     });
     closeBtn?.addEventListener('click', () => dialog.close());
-    const note = event => { if (event.target !== memberSelect) edited = true; };
+    const note = event => {
+      if (event.target === memberSelect) return;
+      edited += 1;
+      if (event.target.id?.startsWith('dynasty-member-')) typed = true;
+    };
     dialog.addEventListener('input', note);
     dialog.addEventListener('change', note);
-    globalThis.CartoVoxClose?.guard(dialog, () => edited, { closers: '#dynasty-close' });
-    memberSelect?.addEventListener('change', () => { selectedId = memberSelect.value; syncMemberForm(); renderCanvas(); });
+    globalThis.CartoVoxClose?.guard(dialog, () => edited > 0, { closers: '#dynasty-close' });
+    memberSelect?.addEventListener('change', () => { keepTyped(); selectedId = memberSelect.value; syncMemberForm(); renderCanvas(); });
     addMemberBtn?.addEventListener('click', () => {
+      keepTyped();
       const id = uid('dyn');
       const created = {
         id, name: t('New member'), house: activeThrone().house || '', cadet_house: '',
@@ -477,7 +513,7 @@
         sex: 'U', born: '', died: '', regnal_number: '', reign_start: '', reign_end: '',
       };
       data.members.push(created);
-      edited = true;
+      edited += 1;
       selectedId = id;
       syncAll();
       memberName?.focus?.();
@@ -486,7 +522,7 @@
       const gone = data.members.find(row => row.id === selectedId);
       if (!gone || gone.from_character) return;
       removed.add(gone.id);
-      edited = true;
+      edited += 1;
       data.members = data.members.filter(row => row.id !== gone.id);
       for (const row of data.members) {
         row.parents = (row.parents || []).filter(id => id !== gone.id);
@@ -508,6 +544,7 @@
        server worked out under the old choice no longer stands until Save. */
     function noteThroneEdit() {
       const throne = activeThrone();
+      throne.name = (throneName?.value || '').trim() || throne.name;
       const law = throneLaw?.value || 'primogeniture';
       // Keep the written parameters when the author steps away and back,
       // but only a chosen "your own law" is what gets saved.

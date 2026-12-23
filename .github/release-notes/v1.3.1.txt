@@ -114,6 +114,16 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
 
 ## Fixes
+- Lexicon: typed words survive a refused save or a build, and always stay in their own world.
+- Dynasty studio: details you typed stay when you add or choose another member, or while a save is running.
+- Vector editor: a point moved during a save stays where you put it.
+- A name saved just as a world finishes refining is kept.
+- Manuscript: words count towards the book they were written in, and Find works after switching books.
+- Empire Builder: runs stay with their world, and a new run keeps the last one's Compendium pages. A simulated town opens in the City Builder with its own name and population.
+- Website export: Stop works from the first moment, and only this world's file is offered.
+- The time strip and the multi-track timeline show only this world's entries, each era once.
+- Slope Detail Curve: Rebuild and Swap come back after a rebuild that was running when the page reloaded.
+- The hotspot editor is translated, the map's dock stays at the bottom edge, and narrow panels no longer cut words.
 - History texts give their years in your world's own calendar and follow when you change it. Run the history again to update older ones.
 - Changing the language keeps the era you had open in the Chronicle.
 - On worlds that turn very slowly, calendars, weather and dates count days of 24 hours and say so, and culture calendars have proper months.

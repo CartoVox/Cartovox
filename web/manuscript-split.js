@@ -75,6 +75,7 @@
       hub.closeLinkMenu?.();
       hub.cancelSceneDetails?.();
       hub.cancelDetails?.();
+      hub.settleCounts?.();
       ctx.setActivePane(pane);
       if (remember) {
         hub.rememberSelection?.();

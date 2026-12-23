@@ -119,13 +119,17 @@
           // calculated goods, arms and city plans. Don't reload the map.
           await state.worldMapShown;
           if (!current()) return;
+          const held = state.activeWorldData;
           const full = await wholeRecord(head, signal);
           if (!current()) return;
+          // An edit saved while this was read brought a newer record.
+          const newest = () => (state.activeWorldData === held || state.activeWorldData === full
+            ? full : state.activeWorldData);
           const refined = refining && full.manifest?.resolved_config?.width > head.manifest?.resolved_config?.width;
           if (refined) {
             // Refresh just the map and its data. Reopening the workspace
             // would replace editors (including any unsaved text) and tools.
-            state.activeWorldData = full;
+            state.activeWorldData = newest();
             await actions.loadMapCatalog(null, signal, { preserveCamera: true });
             if (!current()) return;
             actions.renderStatsStrip(full.stats || full.summary?.planet || {});
@@ -147,8 +151,8 @@
             button.onclick = stop;
             timer = setTimeout(stop, 4000);
           }
-          state.activeWorldData = full;
-          actions.renderWorldDashboard(full);
+          state.activeWorldData = newest();
+          actions.renderWorldDashboard(state.activeWorldData);
           // The map's market pins also carry what each market sells.
           if (refining || state.loreMapData?.worldId === head.id) {
             await actions.loadWorldExploration({ force: true, signal });
