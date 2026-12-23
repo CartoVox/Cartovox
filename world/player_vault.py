@@ -207,7 +207,13 @@ def player_value(value: Any, hidden_names: Set[str]) -> Any:
     if isinstance(value, str):
         return "" if _mentions(value, hidden_names) else value
     if isinstance(value, Mapping):
-        return {key: player_value(item, hidden_names) for key, item in value.items()}
+        kept = {}
+        for key, item in value.items():
+            # The field's own name is read by the players, as its value is.
+            if isinstance(key, str) and _mentions(key, hidden_names):
+                continue
+            kept[key] = player_value(item, hidden_names)
+        return kept
     if isinstance(value, (list, tuple)):
         def named(row):
             words = row.get("name") or row.get("title") if isinstance(row, Mapping) else row
@@ -243,6 +249,10 @@ def shared_page(row: Mapping[str, Any], links: Mapping[str, str], hidden_names: 
     kept = [part.strip() for part in body.split("\n\n") if part.strip()]
     front = ["---", f"kind: {json.dumps(str(row.get('category_label') or 'Note'), ensure_ascii=False)}", "---"]
     lines = front + ["", f"# {row.get('title') or 'Untitled'}", ""]
+    fields = player_value(row.get("fields") or {}, hidden_names)
+    facts = [f"- **{key}:** {value}" for key, value in fields.items() if value not in (None, "")]
+    if facts:
+        lines += facts + [""]
     lines.append("\n\n".join(_WIKI_LINK.sub(link, part) for part in kept))
     return "\n".join(lines).rstrip() + "\n"
 
