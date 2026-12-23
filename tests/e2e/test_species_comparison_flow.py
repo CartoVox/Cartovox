@@ -24,12 +24,14 @@ def test_two_species_comparison_journey(atlas_page):
     image = page.locator('#active-map-img')
     if atlas_page.viewport['name'] != 'compact':
         box = image.bounding_box()
-        page.mouse.move(box['x'] + box['width']/2, box['y'] + box['height']/2)
+        # Land a little east of the middle, which the key covers at 960 x 640.
+        east = box['x'] + box['width'] * .55
+        page.mouse.move(east, box['y'] + box['height']/2)
         page.wait_for_function("() => document.querySelector('#map-hover-reading')?.textContent?.includes('first − second')")
         legend.locator('[data-map-parameter="compare_species"]').select_option('tea')
         _shows(page, 'species_ranges', compare_species='tea', variant='difference')
         assert page.locator('#map-hover-reading').is_hidden()
-        page.mouse.move(box['x'] + box['width']/2 + 2, box['y'] + box['height']/2)
+        page.mouse.move(east + 2, box['y'] + box['height']/2)
         page.wait_for_function("() => document.querySelector('#map-hover-reading')?.textContent?.includes('Tea:')")
         assert 'Reindeer:' not in page.locator('#map-hover-reading').inner_text()
         legend.locator('[data-map-parameter="compare_species"]').select_option('reindeer')
