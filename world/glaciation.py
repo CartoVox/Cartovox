@@ -216,13 +216,13 @@ class Glaciation:
         flux = source.copy()
         active = (self.intensity > 0.015).reshape(-1)
         desc = descending.reshape(-1)
+        # From the top of the ice down, over the cells that hand any on.
         order = np.argsort(surface.reshape(-1))[::-1]
-        for index in order:
-            if not active[index] or not desc[index]:
-                continue
-            target = downstream[index]
-            if active[target]:
-                flux[target] += flux[index] * 0.992
+        order = order[(active & desc & active[downstream])[order]]
+        moved = flux.tolist()
+        for index, target in zip(order.tolist(), downstream[order].tolist()):
+            moved[target] += moved[index] * 0.992
+        flux = np.asarray(moved, dtype=float)
 
         equivalents = flux.reshape(h, w) / np.maximum(g.cell_area_km2, 1.0)
         logged = np.log1p(np.maximum(equivalents, 0.0))
