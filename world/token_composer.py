@@ -79,7 +79,7 @@ def _hex_rgb(value: Any, fallback: Tuple[int, int, int] = (146, 58, 46)) -> Tupl
 
 
 def _slug(value: str) -> str:
-    s = re.sub(r"[^A-Za-z0-9._-]+", "_", str(value or "").strip()).strip("._-")
+    s = re.sub(r"[^\w.-]+", "_", str(value or "").strip()).strip("._-")
     return s[:48] or "token"
 
 

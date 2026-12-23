@@ -314,3 +314,11 @@ def test_a_book_tied_to_a_campaign_meets_the_storms_of_its_years(tmp_path, monke
     assert book_storms(world, "Book", 3) == "year 2" and book_storms(world, "Book") == "year 0"
     with pytest.raises(ManuscriptError):
         set_book_style(world, "Book", {"campaign": "../elsewhere"})
+
+
+def test_two_places_in_another_script_never_share_one_picture():
+    from world.manuscript.scene_map import figure_slug
+    assert figure_slug("West Haven", "place") == "west-haven"
+    north, south = figure_slug("Северск", "place"), figure_slug("Южск", "place")
+    assert north != south and north.startswith("place-") and north.isascii()
+    assert figure_slug("Æsir Hold", "place") != figure_slug("Ösir Hold", "place")

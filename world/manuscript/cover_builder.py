@@ -82,7 +82,7 @@ _HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 def _slug(value: str) -> str:
-    s = re.sub(r"[^A-Za-z0-9._-]+", "_", str(value or "").strip()).strip("._-")
+    s = re.sub(r"[^\w.-]+", "_", str(value or "").strip()).strip("._-")
     return s[:64] or "book_cover"
 
 
