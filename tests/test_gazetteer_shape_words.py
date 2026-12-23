@@ -103,3 +103,31 @@ def test_a_flat_sky_does_not_say_poleward(tmp_path):
     said = _midnight_words(_world(tmp_path, flat=True))
     assert "pole" not in said
     assert "poleward" not in said
+
+
+def test_a_globe_where_still_names_degrees(tmp_path):
+    said = str(_world(tmp_path).where(12.5, -40.0))
+    assert "12.5" in said
+    assert "40" in said
+
+
+def test_a_disc_where_names_the_hub_not_degrees(tmp_path):
+    said = str(_world(tmp_path, disc=True).where(12.5, -40.0)).lower()
+    assert "hub" in said
+    assert "latitude" not in said
+    assert "longitude" not in said
+
+
+def test_a_flat_where_names_the_middle_not_degrees(tmp_path):
+    said = str(_world(tmp_path, flat=True).where(12.5, -40.0)).lower()
+    assert "middle" in said
+    assert "latitude" not in said
+    assert "longitude" not in said
+
+
+def test_shared_place_words_name_the_hub_and_the_middle():
+    from world.ui_text import disc_hub_text, sheet_middle_text
+    assert str(disc_hub_text("120", "45")) == "120 km from the hub, bearing 45°"
+    assert "back" in str(disc_hub_text("120", "45", "back"))
+    assert str(sheet_middle_text(10, 20, "10", "20")) == "10 km east and 20 km north of the middle"
+    assert str(sheet_middle_text(-10, -20, "10", "20")) == "10 km west and 20 km south of the middle"

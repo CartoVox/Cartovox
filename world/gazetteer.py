@@ -35,7 +35,7 @@ from .measurements import LAND_BASIS
 from .political_presentation import NO_REALMS_YET
 from .government_reading import reading_rows as government_reading_rows
 from . import author_seasons
-from .ui_text import Figure, Joined, Text
+from .ui_text import Figure, Joined, Text, disc_hub_text, sheet_middle_text
 
 SCHEMA_VERSION = 1
 
@@ -854,19 +854,11 @@ class _World:
         if self.disc is not None:
             from .disc_worlds import hub_of
             at = hub_of(self.disc, la, lo)
-            values = dict(distance=_fmt(at["distance_km"]), bearing=_fmt(at["bearing_deg"]))
-            return (Text("{distance} km from the hub on the back, bearing {bearing}°", **values)
-                    if at.get("face") == "back" else
-                    Text("{distance} km from the hub, bearing {bearing}°", **values))
+            return disc_hub_text(_fmt(at["distance_km"]), _fmt(at["bearing_deg"]), at.get("face"))
         if self.sheet is None:
             return _coord(lat, lon)
         east, north = self._sheet_offset(0.0, 0.0, la, lo)
-        values = dict(east=_fmt(abs(east)), north=_fmt(abs(north)))
-        if east >= 0:
-            return (Text("{east} km east and {north} km north of the middle", **values) if north >= 0
-                    else Text("{east} km east and {north} km south of the middle", **values))
-        return (Text("{east} km west and {north} km north of the middle", **values) if north >= 0
-                else Text("{east} km west and {north} km south of the middle", **values))
+        return sheet_middle_text(east, north, _fmt(abs(east)), _fmt(abs(north)))
 
     @cached_property
     def disc(self) -> Optional[Dict[str, Any]]:

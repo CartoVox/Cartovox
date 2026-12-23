@@ -6,7 +6,7 @@ import numpy as np
 
 from .freshness import input_stamp
 from .manifest import read_json
-from .ui_text import Joined, Text
+from .ui_text import Joined, Text, disc_hub_text, sheet_middle_text
 
 
 @lru_cache(maxsize=4)
@@ -197,10 +197,7 @@ def _euler_place(directory, latitude, longitude):
     disc = disc_of(directory)
     if disc is not None:
         at = hub_of(disc, latitude, longitude)
-        values = dict(distance=f"{at['distance_km']:,.0f}", bearing=f"{at['bearing_deg']:g}")
-        return (Text("{distance} km from the hub on the back, bearing {bearing}°", **values)
-                if at.get("face") == "back" else
-                Text("{distance} km from the hub, bearing {bearing}°", **values))
+        return disc_hub_text(f"{at['distance_km']:,.0f}", f"{at['bearing_deg']:g}", at.get("face"))
     sheet = sheet_for(directory)
     if sheet is None:
         return None
@@ -210,12 +207,7 @@ def _euler_place(directory, latitude, longitude):
         east -= sheet.width_km * round(east / sheet.width_km)
     if sheet.wraps_y:
         north -= sheet.height_km * round(north / sheet.height_km)
-    values = dict(east=f"{abs(east):,.0f}", north=f"{abs(north):,.0f}")
-    if east >= 0:
-        return (Text("{east} km east and {north} km north of the middle", **values) if north >= 0
-                else Text("{east} km east and {north} km south of the middle", **values))
-    return (Text("{east} km west and {north} km north of the middle", **values) if north >= 0
-            else Text("{east} km west and {north} km south of the middle", **values))
+    return sheet_middle_text(east, north, f"{abs(east):,.0f}", f"{abs(north):,.0f}")
 
 
 def plate_reading(directory, fields, row, col, shape):
