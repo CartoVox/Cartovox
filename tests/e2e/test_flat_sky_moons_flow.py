@@ -1,10 +1,26 @@
 """A flat world's Sky & planet setup takes moons and companion planets, saves
 them, and maps them (web/sky-observatory.js, web/body-maps.js)."""
 import shutil
+import time
 
 import pytest
 
 pytestmark = pytest.mark.e2e
+
+
+def _wait_until_built(page, world_id, timeout=300):
+    """Ask until the Library lists the world as finished. Asked from here:
+    `wait_for_function` takes an async function's promise for a yes at once,
+    so the journey reloaded over a world still being built."""
+    deadline = time.monotonic() + timeout
+    while True:
+        world = page.evaluate("""async id => (await (await fetch('/api/worlds')).json())
+          .worlds.find(world => world.id === id) || null""", world_id)
+        if world and world['ready']:
+            return
+        assert not world or world['project_status'] != 'failed', world
+        assert time.monotonic() < deadline, world
+        page.wait_for_timeout(500)
 
 
 @pytest.mark.viewports('desktop')
@@ -21,8 +37,7 @@ def test_a_flat_world_gets_a_moon_and_maps_it(atlas_page, atlas_server):
     world_id = started[1]['world_id']
     world_dir = atlas_server.world_dir.parent / world_id
     try:
-        page.wait_for_function("""async id => (await (await fetch('/api/worlds')).json())
-          .worlds.some(world => world.id === id && world.ready)""", arg=world_id, timeout=300000, polling=500)
+        _wait_until_built(page, world_id)
         atlas_page.reload()
         page.locator(f'#archive-grid button.card-media-open[data-world-id="{world_id}"]').click()
         page.wait_for_function("id => state.activeWorldId === id", arg=world_id)
