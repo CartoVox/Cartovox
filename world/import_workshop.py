@@ -34,6 +34,8 @@ import json
 import math
 import os
 import struct
+import zipfile
+import zlib
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -248,6 +250,21 @@ def _bounded_numeric(array: np.ndarray) -> Tuple[np.ndarray, List[int]]:
         values = np.asarray(image.resize(
             (width, height), Image.Resampling.BILINEAR), dtype=float)
     return values, original_shape
+
+def _refuse_vast_grid(stream: Any) -> None:
+    """Read a saved grid's own header and refuse one with more cells than the
+    largest picture CartoVox reads: a few packed kilobytes can ask for more
+    memory than any computer has."""
+    try:
+        version = np.lib.format.read_magic(stream)
+        shape, _order, _dtype = (np.lib.format.read_array_header_1_0(stream) if version == (1, 0)
+                                 else np.lib.format.read_array_header_2_0(stream))
+    except Exception as exc:  # noqa: BLE001 - a damaged header is parsed as Python and fails in many ways
+        raise ValueError(f"its header is damaged ({exc})") from exc
+    if math.prod(shape) > MAX_SOURCE_PIXELS:
+        raise ValueError(f"that grid has more cells than CartoVox can read "
+                         f"({MAX_SOURCE_PIXELS / 1e6:,.0f} million)")
+
 
 def _blank_cells(missing: Any, filled: int = 0, unit: str = "cell") -> str:
     """How the review says a grid's blank cells were read, or nothing."""
@@ -539,8 +556,17 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
         snapshot_plates = None
         world_reproduction = None
         try:
+            if extension == ".npy":
+                with (open(data, "rb") if is_path else io.BytesIO(data)) as stream:
+                    if stream.read(6) == np.lib.format.MAGIC_PREFIX:
+                        stream.seek(0)
+                        _refuse_vast_grid(stream)
             loaded = np.load(data if is_path else io.BytesIO(data), allow_pickle=False)
             if isinstance(loaded, np.lib.npyio.NpzFile):
+                for name in loaded.zip.namelist():
+                    if name.endswith(".npy"):
+                        with loaded.zip.open(name) as stream:
+                            _refuse_vast_grid(stream)
                 from .terrain_snapshot import read_metadata
                 rebuild = read_metadata(loaded)
                 if rebuild and 'cartovox_world' in loaded.files:
@@ -577,7 +603,7 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
                 loaded.close()
             else:
                 array_key, array = None, loaded
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, EOFError, NotImplementedError, zipfile.BadZipFile, zlib.error) as exc:
             raise ValueError(
                 f"Could not read that {extension} file: {exc}") from exc
         array = np.asarray(array, dtype=float)
@@ -718,8 +744,11 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
     try:
         shape = [int(picture.height), int(picture.width)]
         if picture.header_info.get("cartovox:heightmap"):
-            scale = json.loads(picture.header_info["cartovox:heightmap"])
-            low, step = float(scale["low_m"]), float(scale["metres_per_step"])
+            try:
+                scale = json.loads(picture.header_info["cartovox:heightmap"])
+                low, step = float(scale["low_m"]), float(scale["metres_per_step"])
+            except (KeyError, TypeError, ValueError, RecursionError) as exc:
+                raise ValueError("Invalid CartoVox heightmap elevation scale") from exc
             if not np.isfinite([low, step]).all() or step < 0 or picture.mode not in {"L", "I", "I;16", "I;16B", "I;16L"}:
                 raise ValueError("Invalid CartoVox heightmap elevation scale")
             values, original_shape = _bounded_heightmap(picture, low, step)
