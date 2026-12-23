@@ -318,6 +318,23 @@ def test_city_street_keeps_the_front_door_and_clips_without_a_false_edge_wall(li
     assert _on_walls(document) >= .9
 
 
+@pytest.mark.parametrize('way', [1, -1])
+def test_a_street_that_bends_leaves_no_wedge_of_bare_ground(way):
+    from world import scene_street
+    from world.scene_interiors import _inside
+    line = [[-20, 0], [0, 0], [15, 9 * way]]
+    geo = {'type': 'FeatureCollection', 'features': [{
+        'type': 'Feature', 'properties': {'kind': 'road', 'width': 8},
+        'geometry': {'type': 'LineString', 'coordinates': line}}]}
+    span, legs = scene_street.SPAN, []
+    for o in scene_street.layout(geo, [0, 0], 'old-map')['objects']:
+        half = o['size'] * span / 200
+        legs.append([[o['x'] * span / 100 + u * half, o['y'] * span / 100 + v * half] for u, v in o['points']])
+    # Just inside the outer edge, half way through the bend.
+    at = [span / 2 + 3.6 * .267, span / 2 - way * 3.6 * .964]
+    assert any(_inside(at, leg) for leg in legs)
+
+
 def test_street_refuses_a_missing_view_or_non_finite_geometry(library):
     from world import scene_street
     with pytest.raises(ValueError):
